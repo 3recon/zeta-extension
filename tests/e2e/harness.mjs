@@ -1,0 +1,139 @@
+// E2E 테스트 공용 도구: 확장을 넣은 Chromium 실행, 모의 제타·핑퐁 라우팅, 패널 상태 읽기.
+// 사용자 크롬·계정과 분리된 임시 프로필에서 돈다. 외부 네트워크 요청은 전부 막는다.
+import { chromium } from 'playwright';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+export const ROOT = path.resolve(here, '../..');
+export const EXT = path.join(ROOT, 'extension');
+export const ARTIFACTS = path.join(here, 'artifacts');
+const FIX = path.join(here, 'fixtures');
+
+export const ROOMS = {
+  A: 'a7c7e89c-6b5c-4329-9d86-8953622d70e4',
+  B: '11111111-2222-4333-8444-555555555555',
+};
+export const URLS = {
+  list: 'https://zeta-ai.io/ko/rooms',
+  room: (id) => `https://zeta-ai.io/ko/rooms/${id}`,
+  vnRoom: (id) => `https://zeta-ai.io/ko/vn/rooms/${id}`,
+  otherSite: 'https://example.com/embed',
+};
+
+const fixture = (name) => fs.readFileSync(path.join(FIX, name), 'utf8');
+
+async function route(ctx) {
+  await ctx.route('**/*', (r) => {
+    const u = new URL(r.request().url());
+    const html = (body) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body });
+    if (u.hostname === 'zeta-ai.io') return html(fixture('zeta.html'));
+    if (u.hostname === 'frame.pingpong.ai' && u.pathname === '/v2/index.html') return html(fixture('pingpong-index.html'));
+    if (u.hostname === 'frame.pingpong.ai' && u.pathname === '/v2/warm.html') return html(fixture('pingpong-warm.html'));
+    if (u.hostname === 'example.com') return html(fixture('other-site.html'));
+    return r.abort(); // 그 밖의 네트워크는 차단
+  });
+}
+
+export async function launch({ headless = true } = {}) {
+  const userDataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'zst-e2e-'));
+  const ctx = await chromium.launchPersistentContext(userDataDir, {
+    channel: 'chromium',
+    headless,
+    viewport: { width: 1280, height: 900 },
+    args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`],
+  });
+  await route(ctx);
+  let [sw] = ctx.serviceWorkers();
+  if (!sw) sw = await ctx.waitForEvent('serviceworker', { timeout: 10000 });
+  const extId = new URL(sw.url()).host;
+  const close = async () => {
+    await ctx.close();
+    fs.rmSync(userDataDir, { recursive: true, force: true });
+  };
+  return { ctx, sw, extId, close };
+}
+
+// 현재 서비스 워커 (중지 후 다시 깨어나면 새 객체가 된다)
+export function currentSW(ctx) {
+  const list = ctx.serviceWorkers();
+  return list[list.length - 1];
+}
+
+// 바깥 페이지에서 패널 상태를 읽는다 (Shadow DOM은 open)
+export function panelState(page) {
+  return page.evaluate(() => {
+    const host = document.getElementById('zst-root');
+    const chatFrame = document.querySelector('iframe.chat');
+    const fr = chatFrame && chatFrame.getBoundingClientRect();
+    const base = {
+      version: document.documentElement.dataset.zstVersion || null,
+      status: document.documentElement.dataset.zstStatus || null,
+      chat: fr ? { left: fr.left, right: fr.right } : null,
+      viewport: innerWidth,
+    };
+    if (!host) return { ...base, mounted: false };
+    const r = host.shadowRoot;
+    const box = (el) => {
+      const b = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      return {
+        hidden: el.hidden || s.display === 'none', left: b.left, right: b.right, width: b.width,
+        bg: s.backgroundColor, radius: s.borderRadius, font: s.fontFamily,
+      };
+    };
+    const title = r.querySelector('[data-side=left] .title');
+    const chip = r.querySelector('[data-role=status]');
+    const cs = getComputedStyle(chip);
+    return {
+      ...base,
+      mounted: true,
+      statusTitle: chip.title,
+      statusText: chip.textContent.trim(),
+      room: r.querySelector('[data-role=room]').textContent,
+      left: box(r.querySelector('[data-side=left]')),
+      right: box(r.querySelector('[data-side=right]')),
+      titleStyle: { size: getComputedStyle(title).fontSize, weight: getComputedStyle(title).fontWeight },
+      chipStyle: { radius: cs.borderRadius, bg: cs.backgroundColor, size: cs.fontSize },
+    };
+  });
+}
+
+export async function waitFor(fn, { timeout = 8000, interval = 100, label = '조건' } = {}) {
+  const t0 = Date.now();
+  let last;
+  while (Date.now() - t0 < timeout) {
+    last = await fn();
+    if (last && last.ok) return last;
+    await new Promise((r) => setTimeout(r, interval));
+  }
+  const err = new Error(`${label}: ${timeout}ms 안에 충족되지 않음`);
+  err.last = last && last.value;
+  throw err;
+}
+
+// 연결됨 + 기대한 방 ID + 입력창 찾음까지 기다린다
+export async function waitConnected(page, roomId, opts = {}) {
+  return waitFor(async () => {
+    const s = await panelState(page);
+    const ok = s.status === 'connected' && s.room.includes(roomId.slice(0, 8)) && /입력창 찾음/.test(s.statusTitle || '');
+    return { ok, value: s };
+  }, { label: `연결됨(${roomId.slice(0, 8)})`, ...opts });
+}
+
+export async function shot(page, name) {
+  fs.mkdirSync(ARTIFACTS, { recursive: true });
+  const file = path.join(ARTIFACTS, `${name}.png`);
+  await page.screenshot({ path: file });
+  return file;
+}
+
+export function assert(cond, msg, detail) {
+  if (!cond) {
+    const e = new Error(msg);
+    e.detail = detail;
+    throw e;
+  }
+}

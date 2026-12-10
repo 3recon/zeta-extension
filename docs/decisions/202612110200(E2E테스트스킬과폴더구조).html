@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · E2E 테스트 스킬과 폴더 구조 (2026-12-11 02:00)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:860px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.ok { background:rgba(52,211,153,.15); color:#6ee7b7; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>판단 기록 — E2E 테스트 스킬과 폴더 구조</h1>
+  <div class="meta">2026-12-11 02:00 · 작성 Claude · 앞선 기록: 202612110113(M0결과와M1설계).html</div>
+  <p style="color:var(--text-2)">사용자 지시: "스킬 만들어서 전 기능 테스트 돌려봐". 사용자 크롬에는 확장이 로드돼 있지 않아, 실제 제타에서는 동작을 확인할 수 없는 상태였다.</p>
+
+  <h2>판단</h2>
+
+  <div class="card">
+    <h3><span class="chip primary">D11</span> 테스트는 확장을 넣은 별도 Chromium + 모의 제타·핑퐁 페이지로 한다</h3>
+    <p>Playwright가 <code>--load-extension</code>으로 <code>extension/</code>을 넣은 Chromium을 임시 프로필로 띄운다. <code>zeta-ai.io</code>·<code>frame.pingpong.ai</code> 요청은 실측 구조를 흉내 낸 모의 페이지로 바꾸고, 외부 네트워크는 전부 막는다.</p>
+    <div class="why">사용자 크롬에는 확장을 대신 설치할 수 없다. 실제 제타는 로그인이 필요하고, 사용량 제한 때문에 메시지도 보낼 수 없다. 모의 페이지는 진짜 출처(https URL)로 열리므로 content script 매칭·iframe 출처·SPA 이동까지 실제와 같은 조건으로 검사된다.</div>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D12</span> 확장을 <code>extension/</code> 폴더로 분리 (D8 변경)</h3>
+    <p>저장소 루트에는 <code>package.json</code>, <code>node_modules</code>, <code>tests</code>가 생긴다. 크롬은 로드 폴더 안에 <code>_</code>로 시작하는 파일이 있으면 로드를 거부하고, node_modules가 섞이면 폴더도 무거워진다. 그래서 제출·로드 대상은 <code>extension/</code> 하나로 한다. 설치 3단계는 그대로이고, 3단계에서 고를 폴더만 <code>extension</code>으로 바뀐다.</p>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D13</span> Playwright 브라우저는 프로젝트 안(node_modules)에 설치</h3>
+    <p><code>%LOCALAPPDATA%\ms-playwright</code> 설치본은 이 데스크톱 앱 환경에서 실행 권한이 막혔다(Permission denied). <code>PLAYWRIGHT_BROWSERS_PATH=0</code>으로 <code>node_modules/playwright-core/.local-browsers</code>에 설치하고, 실행기가 이 값을 기본으로 쓴다.</p>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D14</span> 스킬 <code>zst-e2e</code>: 마일스톤마다 테스트를 늘리는 규칙 포함</h3>
+    <p><code>.claude/skills/zst-e2e/SKILL.md</code>에 정리했다. 실행 방법과 보고 방식 외에 규칙이 들어 있다. 마일스톤마다 <code>specs/m&lt;N&gt;-*.mjs</code>를 만들고, 케이스마다 FR ID를 단다. 새 케이스는 기능을 일부러 망가뜨렸을 때 실패하는지 확인한다. 데모 모드 P0 흐름은 항상 검사한다. 실제 제타에서 보조 확인할 때는 메시지를 보내지 않는다.</p>
+  </div>
+
+  <h2>결과 — M1 13개 전부 통과</h2>
+  <table>
+    <tr><th>ID</th><th>근거</th><th>내용</th><th>결과</th></tr>
+    <tr><td>M1-01</td><td>배포·실행</td><td>압축해제 로드, MV3 서비스 워커</td><td><span class="chip ok">PASS</span></td></tr>
+    <tr><td>M1-02</td><td>FR-05</td><td>채팅 열 좌우 패널, 겹침 없음, 폭 ≤ 320</td><td><span class="chip ok">PASS</span></td></tr>
+    <tr><td>M1-03</td><td>구조</td><td>iframe 연결, 방 ID·입력창·메시지 3개 인식, warm.html 무시</td><td><span class="chip ok">PASS</span></td></tr>
+    <tr><td>M1-04</td><td>FR-07</td><td>채팅방 ID 표시</td><td><span class="chip ok">PASS</span></td></tr>
+    <tr><td>M1-05</td><td>FR-05</td><td>목록으로 SPA 이동 시 패널 숨김</td><td><span class="chip ok">PASS</span></td></tr>
+    <tr><td>M1-06</td><td>FR-07</td><td>다른 방 → 새 iframe 재연결, 방 ID 변경</td><td><span class="chip ok">PASS</span></td></tr>
+    <tr><td>M1-07</td><td>범위</td><td>비주얼노벨 방 제외</td><td><span class="chip ok">PASS</span></td></tr>
+    <tr><td>M1-08</td><td>FR-05</td><td>800px 숨김, 1600px 320px</td><td><span class="chip ok">PASS</span></td></tr>
+    <tr><td>M1-09</td><td>구조</td><td>새로고침 후 재연결</td><td><span class="chip ok">PASS</span></td></tr>
+    <tr><td>M1-10</td><td>구조</td><td>서비스 워커 강제 종료 후 재연결 (재시작 표식으로 검증)</td><td><span class="chip ok">PASS</span></td></tr>
+    <tr><td>M1-11</td><td>구조</td><td>제타 밖 핑퐁 iframe 무시</td><td><span class="chip ok">PASS</span></td></tr>
+    <tr><td>M1-12</td><td>디자인</td><td>제타 토큰(#212122, r16, Pretendard, 15/600, pill)</td><td><span class="chip ok">PASS</span></td></tr>
+    <tr><td>M1-13</td><td>디자인</td><td>페이지 CSS 간섭 차단(Shadow DOM)</td><td><span class="chip ok">PASS</span></td></tr>
+  </table>
+  <p class="why">검증의 검증: iframe 가드 두 줄을 일부러 지우면 M1-03과 M1-11이 실패하는 것을 확인했다. M1-10은 처음에 객체 비교로 판정해 잘못 실패했다. 서비스 워커 전역 표식으로 바꿔 실제 재시작을 판정하도록 고쳤다.</p>
+
+  <h2>한계</h2>
+  <p style="color:var(--text-2)">모의 페이지 기준이다. 실제 제타 iframe 안쪽 셀렉터(<code>data-key</code>, 로딩 표시)는 아직 추정값이다. 사용자 크롬에 <code>extension/</code>(와 점검용 <code>tools/m0-probe</code>)을 로드하면 실제 화면에서 보조 확인하고 fixture를 실측에 맞춘다.</p>
+</main>
+</body>
+</html>

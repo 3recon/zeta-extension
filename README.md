@@ -9,7 +9,7 @@
 
 1. 이 폴더를 받습니다(zip이면 압축을 풉니다).
 2. 크롬에서 `chrome://extensions`를 열고 오른쪽 위 **개발자 모드**를 켭니다.
-3. **압축해제된 확장 프로그램 로드**를 누르고 이 폴더(`manifest.json`이 있는 폴더)를 고릅니다.
+3. **압축해제된 확장 프로그램 로드**를 누르고 이 저장소의 **`extension` 폴더**를 고릅니다.
 
 이미 열어 둔 제타 탭이 있으면 새로고침합니다.
 
@@ -28,13 +28,25 @@
 ## 구조
 
 ```
-manifest.json            Manifest V3 (빌드 없음, 이 폴더를 그대로 로드)
-src/shared/              공용: 네임스페이스, 제타 셀렉터(한 파일), 메시지 규약
-src/background/sw.js     서비스 워커: 바깥 페이지 ↔ 채팅 iframe 메시지 중계
-src/top/                 zeta-ai.io: 채팅방 감시, 타임라인·제안 패널, 디자인 토큰
-src/frame/               frame.pingpong.ai 채팅 iframe: 메시지 감지·입력 (M2~)
-docs/                    요구사항, M0 점검 결과, 판단 기록
-tools/m0-probe/          개발용 점검 확장 (제출물 아님)
+extension/                   로드할 확장 폴더 (Manifest V3, 빌드 없음)
+  manifest.json
+  src/shared/                공용: 네임스페이스, 제타 셀렉터(한 파일), 메시지 규약
+  src/background/sw.js       서비스 워커: 바깥 페이지 ↔ 채팅 iframe 메시지 중계
+  src/top/                   zeta-ai.io: 채팅방 감시, 타임라인·제안 패널, 디자인 토큰
+  src/frame/                 frame.pingpong.ai 채팅 iframe: 메시지 감지·입력 (M2~)
+tests/e2e/                   자동 테스트 (모의 제타 페이지 + 확장을 넣은 Chromium)
+docs/                        요구사항, M0 점검 결과, 판단 기록
+tools/m0-probe/              개발용 점검 확장 (제출물 아님)
+```
+
+## 자동 테스트
+
+사용자 크롬·제타 계정과 분리된 Chromium에 확장을 넣고, 제타·핑퐁 화면을 흉내 낸 모의 페이지로 전 기능을 검사합니다.
+
+```bash
+npm install
+PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium   # 처음 한 번
+npm run test:e2e                                             # 결과: tests/e2e/artifacts/report.md
 ```
 
 - 채팅 UI는 다른 도메인(`frame.pingpong.ai`)의 iframe 안에 있어서, content script를 바깥과 iframe에 하나씩 두고 서비스 워커가 메시지를 중계합니다. 페이지 스크립트가 엿볼 수 있는 `postMessage`는 쓰지 않습니다.

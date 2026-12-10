@@ -1,0 +1,12 @@
+{
+  "name": "zeta-story-timeline",
+  "private": true,
+  "description": "제타 스토리 타임라인 크롬 확장 — 개발·테스트용 패키지 (확장 자체는 extension/ 폴더, 빌드 없음)",
+  "type": "module",
+  "scripts": {
+    "test:e2e": "node tests/e2e/run.mjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>제타 (테스트용 모의 페이지)</title>
+<!--
+  실제 zeta-ai.io 구조를 흉내 낸 모의 페이지 (docs/m0-results.md 실측 기준)
+  - SPA: /ko/rooms 목록 ↔ /ko/rooms/<uuid> 채팅방, 방에 들어갈 때마다 새 iframe
+  - 채팅 열 폭 480px 가운데 정렬, iframe = frame.pingpong.ai/v2/index.html
+  - 숨은 warm.html iframe이 뒤늦게 붙는다
+  - /ko/vn/rooms/<uuid> 비주얼노벨 방
+-->
+<style>
+  body { margin: 0; background: #151516; color: #fff; font-family: sans-serif; }
+  #app { width: 480px; height: 100vh; margin: 0 auto; position: relative; }
+  iframe.chat { width: 480px; height: 100%; border: 0; display: block; }
+  a { color: #a799ff; display: block; padding: 8px; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+  const ROOMS = { A: 'a7c7e89c-6b5c-4329-9d86-8953622d70e4', B: '11111111-2222-4333-8444-555555555555' };
+  function render() {
+    const app = document.getElementById('app');
+    app.innerHTML = '';
+    document.querySelectorAll('iframe.warm').forEach((f) => f.remove());
+    const p = location.pathname;
+    if (/^\/ko\/(vn\/)?rooms\/[0-9a-f-]{36}$/.test(p)) {
+      const f = document.createElement('iframe');
+      f.className = 'chat';
+      f.src = 'https://frame.pingpong.ai/v2/index.html';
+      f.setAttribute('sandbox', 'allow-scripts allow-same-origin');
+      app.appendChild(f);
+      setTimeout(() => {
+        const w = document.createElement('iframe');
+        w.className = 'warm';
+        w.src = 'https://frame.pingpong.ai/v2/warm.html';
+        w.style.cssText = 'width:0;height:0;border:0;position:absolute';
+        document.body.appendChild(w);
+      }, 300);
+    } else {
+      app.innerHTML = '<h1>대화</h1>'
+        + Object.entries(ROOMS).map(([k, id]) => `<a href="/ko/rooms/${id}" data-spa>방 ${k}</a>`).join('')
+        + `<a href="/ko/vn/rooms/${ROOMS.A}" data-spa>비주얼노벨 방</a>`;
+    }
+  }
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('a[data-spa]');
+    if (!a) return;
+    e.preventDefault();
+    history.pushState({}, '', a.getAttribute('href'));
+    render();
+  });
+  window.addEventListener('popstate', render);
+  window.__spa = (path) => { history.pushState({}, '', path); render(); };
+  window.__ROOMS = ROOMS;
+  render();
+</script>
+</body>
+</html>
