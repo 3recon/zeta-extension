@@ -1,0 +1,27 @@
+{
+  "manifest_version": 3,
+  "name": "Zeta M0 Probe (개발용)",
+  "version": "0.1.0",
+  "description": "제타 채팅 iframe 구조 점검용. 개발 중에만 로드하고 점검이 끝나면 제거한다.",
+  "permissions": ["storage"],
+  "background": { "service_worker": "bg.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://zeta-ai.io/*", "https://*.zeta-ai.io/*"],
+      "js": ["main.js"],
+      "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://zeta-ai.io/*", "https://*.zeta-ai.io/*"],
+      "js": ["top.js"],
+      "run_at": "document_start"
+    },
+    {
+      "matches": ["https://frame.pingpong.ai/*"],
+      "js": ["frame.js"],
+      "all_frames": true,
+      "run_at": "document_idle"
+    }
+  ]
+}

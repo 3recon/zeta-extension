@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · M0 결과와 M1 설계 (2026-12-11 01:13)</title>
+<style>
+  :root {
+    --bg: #151516; --surface: #212122; --elevated: #3e3e41;
+    --primary: #6728ff; --accent: #7c67ff; --accent-text: #a799ff; --danger: #f04438;
+    --text: #fff; --text-2: rgba(255,255,255,.7); --text-3: rgba(255,255,255,.5); --muted: #595b63;
+    --line: rgba(255,255,255,.05);
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 860px; margin: 0 auto; padding: 40px 20px 80px; }
+  h1 { font-size: 20px; font-weight: 600; margin: 0 0 6px; }
+  h2 { font-size: 18px; font-weight: 600; margin: 40px 0 12px; }
+  h3 { font-size: 15px; font-weight: 600; margin: 0 0 6px; }
+  .meta { color: var(--text-3); font-size: 12px; }
+  .chip { display: inline-block; height: 24px; padding: 2px 10px; border-radius: 9999px; font-size: 12px; font-weight: 500; background: var(--elevated); color: var(--text-2); }
+  .chip.primary { background: var(--primary); color: #fff; }
+  .chip.ok { background: rgba(52,211,153,.15); color: #6ee7b7; }
+  .chip.hold { background: rgba(240,68,56,.15); color: #fda29b; }
+  .card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; margin: 10px 0; }
+  .card p { margin: 6px 0 0; color: var(--text-2); }
+  .why { color: var(--text-3); font-size: 13px; margin-top: 6px; }
+  table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 12px; overflow: hidden; }
+  th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  th { color: var(--text-3); font-weight: 500; font-size: 12px; }
+  td { color: var(--text-2); }
+  code { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--accent-text); }
+  .swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; margin-right: 6px; border: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<main>
+  <h1>판단 기록 — M0 결과와 M1 설계</h1>
+  <div class="meta">2026-12-11 01:13 · 작성 Claude · 근거: docs/m0-results.md, Claude in Chrome 실측</div>
+  <p style="color:var(--text-2)">사용자 지시: "확인이 끝나면 추가 요건을 직접 판단하고 이 파일에 기록한 뒤 개발을 진행" · "사용자가 쓰는 UI는 제타 디자인 시스템에 맞출 것".</p>
+
+  <h2>1. 확인된 사실</h2>
+  <table>
+    <tr><th>항목</th><th>실측</th></tr>
+    <tr><td>채팅방 URL</td><td><code>zeta-ai.io/ko/rooms/&lt;uuid&gt;</code>. 비주얼노벨 방은 <code>/ko/vn/rooms/&lt;uuid&gt;</code></td></tr>
+    <tr><td>채팅 iframe</td><td><code>frame.pingpong.ai/v2/index.html</code>, 쿼리 없음 → iframe 주소에 방 ID 없음</td></tr>
+    <tr><td>숨은 iframe</td><td><code>frame.pingpong.ai/v2/warm.html</code> (0×0)</td></tr>
+    <tr><td>레이아웃</td><td>채팅 열 폭 480px 고정, 가운데 정렬. 893px 창에서 좌우 약 207px 빈 공간</td></tr>
+    <tr><td>내비게이션</td><td>SPA. 방을 나가면 iframe 제거, 들어가면 새 iframe 요소 생성</td></tr>
+    <tr><td>드래그·드롭</td><td>바깥 페이지 요소 → iframe 입력창 드롭 시 텍스트 삽입, 전송 버튼 활성화(React 반영)</td></tr>
+    <tr><td>디자인</td><td>Next.js + Tailwind, 글꼴 Pretendard Variable, 다크 테마 단일</td></tr>
+    <tr><td>메시지 전송</td><td>현재 계정 사용량 제한으로 새 메시지 생성 불가(사용자 확인)</td></tr>
+  </table>
+
+  <h2>2. 판단</h2>
+
+  <div class="card">
+    <h3><span class="chip primary">D1</span> 채팅방 키는 바깥 페이지 URL의 UUID</h3>
+    <p>바깥 스크립트가 <code>/rooms/&lt;uuid&gt;</code>에서 UUID를 뽑아 iframe 스크립트에 <code>room/context</code>로 넘긴다. FR-07 저장 키도 이 값을 쓴다.</p>
+    <div class="why">iframe 주소에 방 ID가 없어서 iframe 쪽은 스스로 알 수 없다.</div>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D2</span> 적용 범위는 일반 채팅방만 (비주얼노벨 제외)</h3>
+    <p>패널은 <code>/[locale/]rooms/&lt;uuid&gt;</code> 경로에서만 뜬다. <code>/vn/rooms</code>, 목록, 홈에서는 숨긴다.</p>
+    <div class="why">비주얼노벨은 화면 구조가 다르고, 요구사항의 시연 흐름은 일반 채팅방 기준이다.</div>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D3</span> iframe 스크립트는 채팅 iframe에서만 동작</h3>
+    <p><code>all_frames</code>로 들어가되, 경로가 <code>/v2/index.html</code>이고 부모 출처가 zeta-ai.io일 때만 시작한다.</p>
+    <div class="why">warm.html 같은 숨은 iframe이나 다른 사이트에 박힌 핑퐁 iframe에서 돌지 않게 한다.</div>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D4</span> 통신은 서비스 워커 중계 (postMessage 사용 안 함)</h3>
+    <p>iframe이 뜨면 <code>frame/hello</code>를 보내고, 서비스 워커가 그 frameId를 탭별로 <code>storage.session</code>에 기록한다. 바깥 → iframe은 그 frameId로, iframe → 바깥은 frameId 0으로 보낸다.</p>
+    <div class="why">window.postMessage는 제타·핑퐁 페이지 스크립트도 읽고 위조할 수 있다. 서비스 워커가 잠들었다 깨도 frameId가 남도록 session 저장소를 쓴다.</div>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D5</span> 방을 옮길 때마다 다시 연결</h3>
+    <p>바깥 스크립트는 URL을 감시(Navigation API + 0.5초 폴링 보조)하고, 방이 바뀌면 <code>room/context</code>를 다시 보낸다. 새 iframe의 hello가 오면 다시 연결한다. 응답이 없으면 3초 간격으로 최대 10번 재시도한다.</p>
+    <div class="why">SPA라 페이지 스크립트는 남고 iframe만 새로 생긴다.</div>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D6</span> 패널 배치: 왼쪽 = 타임라인, 오른쪽 = 제안 노드</h3>
+    <p>채팅 열(iframe) 좌우 빈 공간에 세로 패널을 붙인다. 폭 = min(320px, 빈 공간 − 24px). 160px보다 좁으면 숨긴다(접기 UI는 M4, FR-05).</p>
+    <div class="why">US-03 "채팅 화면 옆 시간순" + US-01 "흐릿한 후보". 확정 노드와 제안 노드를 나누면 시선이 섞이지 않는다.</div>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D7</span> UI는 제타 디자인 토큰을 따른다</h3>
+    <p>실측 값을 <code>src/top/theme.js</code> 한 곳에 모은다. 패널은 Shadow DOM으로 제타 CSS와 서로 간섭하지 않게 한다. 문구는 제타와 같은 "~요" 말투.</p>
+    <table style="margin-top:10px">
+      <tr><th>토큰</th><th>값</th><th>쓰임</th></tr>
+      <tr><td><span class="swatch" style="background:#151516"></span>bg</td><td><code>#151516</code></td><td>페이지 배경</td></tr>
+      <tr><td><span class="swatch" style="background:#212122"></span>surface</td><td><code>#212122</code></td><td>카드·패널</td></tr>
+      <tr><td><span class="swatch" style="background:#3e3e41"></span>elevated</td><td><code>#3E3E41</code></td><td>보조 버튼(모델 선택 버튼)</td></tr>
+      <tr><td><span class="swatch" style="background:#6728ff"></span>primary</td><td><code>#6728FF</code></td><td>선택된 칩, 주요 버튼</td></tr>
+      <tr><td><span class="swatch" style="background:#7c67ff"></span>accent</td><td><code>#7C67FF</code> / 글자 <code>#A799FF</code></td><td>배지, 강조 글자</td></tr>
+      <tr><td><span class="swatch" style="background:#f04438"></span>danger</td><td><code>#F04438</code></td><td>오류, 삭제</td></tr>
+      <tr><td>text</td><td>흰색 / 70% / 50%, 약한 회색 <code>#595B63</code></td><td>본문 / 보조 / 설명 / 비활성</td></tr>
+      <tr><td>line</td><td><code>rgba(255,255,255,.05)</code></td><td>테두리</td></tr>
+      <tr><td>radius</td><td>6 · 12 · 16px · 9999px</td><td>작은 요소 · 카드 · 패널 · 칩</td></tr>
+      <tr><td>type</td><td>Pretendard, 10/12/14/15/18/20px, 400·500·600</td><td>—</td></tr>
+    </table>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D8</span> 빌드 없이 순수 JS, 저장소 루트를 그대로 로드</h3>
+    <p>manifest.json을 저장소 루트에 둔다. 리뷰어는 받은 폴더를 그대로 "압축해제된 확장 프로그램 로드"하면 된다. 공유 코드는 파일 순서대로 로드해 전역 <code>ZST</code> 하나로 묶는다.</p>
+    <div class="why">요구사항의 설치 3단계를 가장 단순하게 지킨다. dist 폴더 관리가 필요 없다.</div>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D9</span> 재주입(FR-06)은 드롭을 기본, 버튼을 함께</h3>
+    <p>드롭이 실측으로 동작했으므로 드롭을 주 방식으로 한다. 접근성과 자동화 실패 대비로 '입력창에 넣기' 버튼도 둔다.</p>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D10</span> 문서 경로 정정</h3>
+    <p>CLAUDE.md가 가리키는 <code>docs/requirements.md</code>를 실제 파일 <code>docs/requirement.md</code>로 고친다.</p>
+  </div>
+
+  <h2>3. 보류 (확장 로드 후 확인)</h2>
+  <table>
+    <tr><th>항목</th><th>영향</th><th>확인 방법</th></tr>
+    <tr><td><span class="chip hold">보류</span> 새로고침 후 data-key 유지</td><td>M2 메시지 ID 방식</td><td>m0-probe <code>snapshotSave/Compare</code></td></tr>
+    <tr><td><span class="chip hold">보류</span> 가상 스크롤 범위</td><td>M6 원문 이동</td><td>긴 방에서 <code>scrollTest</code></td></tr>
+    <tr><td><span class="chip hold">보류</span> 로딩 표시 클래스·감지 순서</td><td>M2 FR-01</td><td>사용량 제한이 풀리면 <code>watchStart</code> + 메시지 1개</td></tr>
+    <tr><td><span class="chip hold">보류</span> 드롭 시 사용자 정의 MIME 전달</td><td>M5 노드 ID 전달 방식</td><td><code>dropListen</code></td></tr>
+    <tr><td><span class="chip hold">보류</span> 네이티브 setter 삽입</td><td>M5 버튼 방식</td><td><code>insertTest</code></td></tr>
+  </table>
+  <p class="why">사용량 제한 동안에는 FR-01을 기존 메시지 기준으로만 만들고, 데모 모드(고정 JSON)로 흐름을 검증한다.</p>
+
+  <h2>4. 다음</h2>
+  <p style="color:var(--text-2)">M1 구현: manifest, 서비스 워커 중계, 바깥 스크립트(방 감시·패널), iframe 스크립트(hello·room/context·ping), README. 완료 기준: 채팅방에서 좌우 패널이 뜨고 머리글에 "연결됨"이 표시되며, 방을 옮겨도 다시 연결된다.</p>
+</main>
+</body>
+</html>

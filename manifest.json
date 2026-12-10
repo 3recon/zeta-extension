@@ -1,0 +1,34 @@
+{
+  "manifest_version": 3,
+  "name": "제타 스토리 타임라인",
+  "version": "0.1.0",
+  "description": "제타 대화 속 사물·장소·인물·사건을 감정 태그가 붙은 노드로 모으고, 필요할 때 대화에 다시 넣어 줍니다.",
+  "permissions": ["storage"],
+  "background": { "service_worker": "src/background/sw.js" },
+  "content_scripts": [
+    {
+      "matches": ["https://zeta-ai.io/*", "https://*.zeta-ai.io/*"],
+      "js": [
+        "src/shared/ns.js",
+        "src/shared/selectors.js",
+        "src/shared/protocol.js",
+        "src/top/theme.js",
+        "src/top/room.js",
+        "src/top/panel.js",
+        "src/top/main.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": ["https://frame.pingpong.ai/*"],
+      "all_frames": true,
+      "js": [
+        "src/shared/ns.js",
+        "src/shared/selectors.js",
+        "src/shared/protocol.js",
+        "src/frame/main.js"
+      ],
+      "run_at": "document_idle"
+    }
+  ]
+}

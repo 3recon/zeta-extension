@@ -1,0 +1,104 @@
+// 채팅 열 좌우의 패널 (FR-05 뼈대). 왼쪽 = 타임라인, 오른쪽 = 제안 노드.
+// Shadow DOM으로 제타 CSS와 분리한다. 위치는 채팅 iframe의 실제 위치를 따라간다.
+ZST.panel = (() => {
+  const GAP = 12; // 채팅 열·창 가장자리와의 간격
+  const MAX_W = 320;
+  const MIN_W = 160; // 이보다 좁으면 숨긴다 (접기 UI는 M4)
+
+  const STATUS_TEXT = {
+    connecting: '연결 중',
+    connected: '연결됨',
+    error: '새로고침 필요',
+  };
+
+  const ICON_TIMELINE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="21"/><circle cx="6" cy="7" r="2" fill="currentColor"/><circle cx="6" cy="17" r="2" fill="currentColor"/><line x1="11" y1="7" x2="19" y2="7"/><line x1="11" y1="17" x2="17" y2="17"/></svg>';
+  const ICON_SPARK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg>';
+
+  let host, root, left, right, timer;
+
+  const build = () => {
+    host = document.createElement('div');
+    host.id = 'zst-root';
+    host.style.cssText = 'all: initial; position: fixed; top: 0; left: 0; width: 0; height: 0; z-index: 2147483000;';
+    root = host.attachShadow({ mode: 'open' });
+    root.innerHTML = `
+      <style>${ZST.theme.css}</style>
+      <aside class="panel" data-side="left" hidden aria-label="스토리 타임라인">
+        <header class="head">
+          <span class="title">타임라인</span>
+          <span class="chip" data-role="status" data-state="connecting"><i class="dot"></i><span data-role="status-text">연결 중</span></span>
+        </header>
+        <div class="body">
+          <div class="empty">
+            <div class="empty-icon">${ICON_TIMELINE}</div>
+            <div class="empty-title">아직 노드가 없어요</div>
+            <div class="empty-desc">대화에 나온 사물·장소·인물·사건이 여기에 시간순으로 쌓여요.</div>
+          </div>
+        </div>
+        <footer class="foot" data-role="room"></footer>
+      </aside>
+      <aside class="panel" data-side="right" hidden aria-label="제안 노드">
+        <header class="head">
+          <span class="title">제안 노드</span>
+          <span class="chip count" data-role="count">0</span>
+        </header>
+        <div class="body">
+          <div class="empty">
+            <div class="empty-icon">${ICON_SPARK}</div>
+            <div class="empty-title">제안을 기다리는 중이에요</div>
+            <div class="empty-desc">AI 답변이 끝나면 기억해 둘 만한 후보가 여기에 떠요.</div>
+          </div>
+        </div>
+      </aside>
+    `;
+    left = root.querySelector('[data-side="left"]');
+    right = root.querySelector('[data-side="right"]');
+    document.documentElement.appendChild(host);
+  };
+
+  // 채팅 iframe 기준으로 좌우 빈 공간에 맞춘다
+  const layout = () => {
+    if (!host) return;
+    if (!document.documentElement.contains(host)) document.documentElement.appendChild(host);
+    const frame = document.querySelector(ZST.SEL.top.chatFrame);
+    const r = frame && frame.getBoundingClientRect();
+    const active = !!ZST.room.id && r && r.width > 0;
+    if (!active) { left.hidden = true; right.hidden = true; return; }
+
+    const gapLeft = r.left - GAP * 2;
+    const gapRight = window.innerWidth - r.right - GAP * 2;
+    const w = Math.min(MAX_W, gapLeft, gapRight);
+    const show = w >= MIN_W;
+    left.hidden = !show;
+    right.hidden = !show;
+    if (!show) return;
+    left.style.width = right.style.width = `${w}px`;
+    left.style.left = `${r.left - GAP - w}px`;
+    right.style.left = `${r.right + GAP}px`;
+  };
+
+  const mount = () => {
+    if (!host) build();
+    layout();
+    window.addEventListener('resize', layout);
+    clearInterval(timer);
+    timer = setInterval(layout, 500); // iframe이 늦게 생기거나 교체되는 경우 대비
+  };
+
+  const setStatus = (state, detail) => {
+    if (!root) return;
+    const chip = root.querySelector('[data-role="status"]');
+    chip.dataset.state = state;
+    chip.title = detail || '';
+    root.querySelector('[data-role="status-text"]').textContent = STATUS_TEXT[state] || state;
+    document.documentElement.dataset.zstStatus = state; // 자동화 검증용
+  };
+
+  const setRoom = (roomId) => {
+    if (!root) return;
+    root.querySelector('[data-role="room"]').textContent = roomId ? `채팅방 ${roomId.slice(0, 8)} · v${ZST.version}` : '';
+    layout();
+  };
+
+  return { mount, layout, setStatus, setRoom };
+})();
