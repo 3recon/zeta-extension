@@ -45,12 +45,18 @@
     if (attempt < 5) setTimeout(() => sendDone(payload, attempt + 1), 1000 * (attempt + 1));
   };
 
+  // 연결 신호를 먼저 보낸다: 감지기에 문제가 있어도 패널 연결은 유지된다
+  chrome.runtime.sendMessage({ type: MSG.FRAME_HELLO }).catch(() => {});
+  ZST.frame = state;
+
+  if (!ZST.detector) {
+    // 확장을 다시 로드하지 않고 껐다 켜면 옛 manifest의 파일 목록으로 새 파일이 섞여 들어올 수 있다
+    ZST.warn('감지기가 로드되지 않았어요. chrome://extensions에서 확장을 새로고침해 주세요.');
+    return;
+  }
   ZST.detector.start((payload) => {
     state.detected++;
     ZST.log('AI 답변 완료', { key: payload.ai.key, len: payload.ai.text.length, regenerated: payload.regenerated });
     sendDone({ ...payload, roomId: state.roomId });
   });
-
-  chrome.runtime.sendMessage({ type: MSG.FRAME_HELLO }).catch(() => {});
-  ZST.frame = state;
 })();
