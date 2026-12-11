@@ -32,6 +32,14 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       }).catch((e) => sendResponse({ error: String(e.message || e) }));
       return true;
 
+    case 'listExt':
+      // 압축해제 로드된 확장의 이름·버전·사용 여부 (어느 사본이 로드됐는지 확인용)
+      chrome.management.getAll().then((list) => sendResponse({
+        ok: true,
+        list: list.filter((x) => x.installType === 'development').map((x) => ({ name: x.name, version: x.version, enabled: x.enabled, self: x.id === chrome.runtime.id })),
+      })).catch((e) => sendResponse({ error: String(e.message || e) }));
+      return true;
+
     case 'reload':
       // 압축해제 확장을 디스크에서 다시 읽는다. 이후 페이지를 새로고침해야 새 content script가 들어간다.
       sendResponse({ ok: true });
