@@ -37,7 +37,7 @@ ZST.detector = (() => {
     pending.delete(key);
     busySeen = false;
     const strip = (x) => x && { id: x.id, key: x.key, role: x.role, hash: x.hash, text: x.text };
-    handler({ ai: strip(m), user: strip(user), regenerated: prevHash !== undefined, prevHash: prevHash || null });
+    handler({ ai: { ...strip(m), segments: ZST.msgs.segmentsOf(el) }, user: strip(user), regenerated: prevHash !== undefined, prevHash: prevHash || null });
   };
 
   const scan = () => {

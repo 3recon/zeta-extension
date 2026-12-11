@@ -1,6 +1,9 @@
 // 서비스 워커: 같은 탭의 바깥 페이지(frameId 0)와 채팅 iframe 사이 메시지를 중계한다.
 // content script끼리는 직접 메시지를 주고받을 수 없어서 여기서 frameId를 지정해 넘긴다.
-importScripts('/src/shared/ns.js', '/src/shared/protocol.js');
+importScripts(
+  '/src/shared/ns.js', '/src/shared/util.js', '/src/shared/protocol.js', '/src/shared/emotions.js',
+  '/src/shared/settings.js', '/src/shared/llm.js', '/src/demo/lexicon.js', '/src/background/demo.js', '/src/background/extract.js',
+);
 
 const frameKey = (tabId) => `chatFrame:${tabId}`;
 
@@ -27,8 +30,23 @@ async function relayToTop(tabId, msg) {
 }
 
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+  if (!msg || !msg.type) return false;
+
+  // FR-02·FR-14: 추출 (API 키는 서비스 워커 밖으로 나가지 않는다)
+  if (msg.type === ZST.MSG.EXTRACT_RUN) {
+    ZST.extractCore.run(msg.payload).then(
+      (r) => sendResponse({ ok: true, ...r }),
+      (e) => sendResponse({ ok: false, code: e.code || 'unknown', error: e.message || String(e) }),
+    );
+    return true;
+  }
+  if (msg.type === ZST.MSG.OPEN_OPTIONS) {
+    chrome.runtime.openOptionsPage().then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
+    return true;
+  }
+
   const tabId = sender.tab && sender.tab.id;
-  if (tabId == null || !msg || !msg.type) return false;
+  if (tabId == null) return false;
 
   if (msg.type === ZST.MSG.FRAME_HELLO) {
     chrome.storage.session

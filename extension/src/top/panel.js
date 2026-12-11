@@ -43,12 +43,17 @@ ZST.panel = (() => {
           <span class="chip count" data-role="count">0</span>
         </header>
         <div class="body">
-          <div class="empty">
+          <div class="empty" data-role="suggest-empty">
             <div class="empty-icon">${ICON_SPARK}</div>
             <div class="empty-title">제안을 기다리는 중이에요</div>
             <div class="empty-desc">AI 답변이 끝나면 기억해 둘 만한 후보가 여기에 떠요.</div>
           </div>
+          <ul class="list" data-role="suggest-list" hidden></ul>
         </div>
+        <footer class="foot foot-row">
+          <span class="extract" data-role="extract"></span>
+          <button type="button" class="link" data-role="options">설정</button>
+        </footer>
       </aside>
     `;
     left = root.querySelector('[data-side="left"]');
@@ -118,5 +123,55 @@ ZST.panel = (() => {
     document.documentElement.dataset.zstSaved = String(n); // 자동화 검증용
   };
 
-  return { mount, layout, setStatus, setRoom, setSaved };
+  // FR-02·FR-14 결과 표시 (M3: 간단한 목록. 확정·무시 카드는 M4 FR-03)
+  // 본문은 채팅·LLM에서 온 글이므로 innerHTML을 쓰지 않고 textContent로만 넣는다.
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  };
+
+  const nodeItem = (n) => {
+    const info = ZST.EMO.info[n.emotion.emotion];
+    const li = el('li', 'item');
+    li.dataset.nodeId = n.id;
+    li.dataset.emotion = n.emotion.emotion;
+    li.style.setProperty('--emo', info.color);
+    const top = el('div', 'item-top');
+    top.append(el('span', 'kind', ZST.KIND.ko[n.kind]), el('span', 'name', n.name), el('span', 'turn', `${n.turn}턴`));
+    const emo = el('div', 'emo');
+    emo.append(el('i', 'emo-dot'), el('span', 'emo-label', `${info.ko} ${n.emotion.intensity}`), el('span', 'emo-who', n.emotion.speaker));
+    li.append(top, emo, el('div', 'summary', n.summary));
+    li.title = n.reinject;
+    return li;
+  };
+
+  const setSuggestions = (nodes) => {
+    if (!root) return;
+    const list = root.querySelector('[data-role="suggest-list"]');
+    list.replaceChildren(...nodes.map(nodeItem));
+    list.hidden = !nodes.length;
+    root.querySelector('[data-role="suggest-empty"]').hidden = !!nodes.length;
+    root.querySelector('[data-role="count"]').textContent = String(nodes.length);
+    document.documentElement.dataset.zstSuggest = String(nodes.length); // 자동화 검증용
+  };
+
+  const setExtractState = (st) => {
+    if (!root) return;
+    const box = root.querySelector('[data-role="extract"]');
+    box.dataset.state = st ? st.state : '';
+    if (!st) box.textContent = '';
+    else if (st.state === 'running') box.textContent = '후보를 찾는 중이에요…';
+    else if (st.state === 'error') box.textContent = `추출 실패 · ${st.error}`;
+    else box.textContent = `${st.source === 'claude' ? 'Claude' : '데모 모드'} · 후보 ${st.count}개 찾음`;
+    document.documentElement.dataset.zstExtract = st ? st.state : ''; // 자동화 검증용
+  };
+
+  const onOpenOptions = (fn) => {
+    if (!root) build();
+    root.querySelector('[data-role="options"]').addEventListener('click', fn);
+  };
+
+  return { mount, layout, setStatus, setRoom, setSaved, setSuggestions, setExtractState, onOpenOptions };
 })();

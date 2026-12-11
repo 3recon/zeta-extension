@@ -53,14 +53,38 @@
     }
   }
 
+  // FR-02·FR-14: 저장한 답변 1개를 서비스 워커에서 추출한다. 채팅은 기다리지 않는다.
+  async function extract(roomId, r) {
+    const ai = r.ai;
+    if (roomId === room.id) panel.setExtractState({ state: 'running' });
+    let result;
+    try {
+      result = await chrome.runtime.sendMessage({
+        type: MSG.EXTRACT_RUN,
+        payload: { text: ai.text, segments: ai.segments || [], userText: r.userText, existingNames: r.existingNames },
+      });
+    } catch (e) {
+      result = { ok: false, code: 'extension', error: '확장이 다시 로드됐어요. 페이지를 새로고침해 주세요.' };
+    }
+    result = result || { ok: false, code: 'no-response', error: '추출 응답이 없어요.' };
+    const applied = await store.setExtraction(roomId, { aiId: ai.id, hash: ai.hash }, result);
+    ZST.log('추출', { ok: result.ok, source: result.source, nodes: result.ok ? result.nodes.length : 0, error: result.error });
+    if (roomId !== room.id) return;
+    panel.setSuggestions(applied.nodes);
+    panel.setExtractState(result.ok
+      ? { state: 'done', source: result.source, count: result.nodes.length }
+      : { state: 'error', error: result.error, code: result.code });
+  }
+
   async function onMessageDone(payload) {
     const roomId = payload.roomId || room.id;
     if (!roomId) return { ok: false, error: 'no-room' };
     const r = await store.addExchange(roomId, payload);
-    ZST.log('저장', { room: roomId.slice(0, 8), ...r, regenerated: payload.regenerated });
+    ZST.log('저장', { room: roomId.slice(0, 8), added: r.added, updated: r.updated, regenerated: payload.regenerated });
     if (roomId === room.id) panel.setSaved(r.aiCount);
     refreshStatus();
-    return { ok: true, ...r };
+    if (r.ai) extract(roomId, r);
+    return { ok: true, added: r.added, updated: r.updated, aiCount: r.aiCount };
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -78,8 +102,14 @@
     retries = 0;
     if (!id) { clearTimeout(retryTimer); return; }
     connect();
-    try { panel.setSaved(await store.aiCount(id)); } catch { /* noop */ }
+    try {
+      panel.setSaved(await store.aiCount(id));
+      panel.setSuggestions(await store.suggestions(id));
+      panel.setExtractState(null);
+    } catch { /* noop */ }
   });
+
+  panel.onOpenOptions(() => chrome.runtime.sendMessage({ type: MSG.OPEN_OPTIONS }).catch(() => {}));
 
   document.documentElement.dataset.zstVersion = ZST.version; // 자동화 검증용
   panel.mount();

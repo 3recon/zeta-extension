@@ -19,6 +19,9 @@ ZST.SEL = Object.freeze({
     localKey: /^(local-reply-|pending-)/, // 이번 세션에만 쓰이는 임시 키
     aiMarker: '.swiper', // AI 답변 (다시 생성한 답이 슬라이드로 붙는다)
     aiText: '.swiper-slide-active', // 지금 보이는 답
+    aiBlock: ':scope > div > div', // 활성 슬라이드 안의 서술·대사 블록 (차례대로)
+    blockSpeaker: '.caption1', // 대사 블록의 화자 이름 (서술 블록에는 없다)
+    blockText: '.whitespace-pre-wrap', // 블록 본문
     userMarker: '.ml-auto', // 오른쪽 정렬된 사용자 메시지
     userText: '.chat',
     doneButtons: 'button[aria-label="Regenerate answers"], button[aria-label="Edit message"]', // 생성이 끝나야 붙는 버튼

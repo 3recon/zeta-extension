@@ -71,6 +71,39 @@ ZST.theme = (() => {
       font-size: 10px; font-weight: 500; color: ${t.muted};
       word-break: keep-all;
     }
+    .foot-row { display: flex; align-items: center; gap: 8px; }
+    .extract { flex: 1; min-width: 0; }
+    .extract[data-state="error"] { color: ${t.danger}; }
+    .extract[data-state="running"] { color: ${t.text3}; }
+    .link {
+      all: unset; cursor: pointer; flex: none;
+      font: 500 12px/1 ${t.font}; color: ${t.accentText};
+      padding: 6px 10px; border-radius: ${t.radiusPill};
+    }
+    .link:hover { background: ${t.accentSoft}; }
+    .link:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 1px; }
+    .list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .list[hidden], .empty[hidden] { display: none; }
+    .item {
+      padding: 12px; border-radius: ${t.radiusMd};
+      background: ${t.bg}; border: 1px solid ${t.line};
+      border-left: 3px solid var(--emo);
+    }
+    .item-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
+    .kind {
+      flex: none; height: 20px; padding: 0 8px; border-radius: ${t.radiusPill};
+      display: inline-flex; align-items: center;
+      background: ${t.elevated}; color: ${t.text2}; font-size: 10px; font-weight: 500;
+    }
+    .name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .turn { flex: none; font-size: 10px; color: ${t.text3}; }
+    .emo { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: ${t.text2}; }
+    .emo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emo); }
+    .emo-who { color: ${t.text3}; }
+    .summary {
+      margin-top: 4px; font-size: 12px; color: ${t.text3}; word-break: keep-all;
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
   `;
 
   return { tokens: t, css };

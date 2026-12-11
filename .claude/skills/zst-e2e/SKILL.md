@@ -8,7 +8,9 @@ description: 제타 스토리 타임라인 확장의 전 기능 E2E 테스트를
 ## 무엇을 하나
 
 - `extension/` 폴더를 `--load-extension`으로 넣은 Playwright Chromium(임시 프로필)을 띄운다.
-- `zeta-ai.io`, `frame.pingpong.ai`, `example.com` 요청을 `tests/e2e/fixtures/`의 모의 페이지로 가로채고, 나머지 네트워크는 전부 막는다.
+- `zeta-ai.io`, `frame.pingpong.ai`, `example.com` 요청을 `tests/e2e/fixtures/`의 모의 페이지로 가로채고, 나머지 네트워크는 전부 막는다. 확장 자체 파일(`chrome-extension://`)은 통과시킨다.
+- Claude API(`api.anthropic.com`)는 서비스 워커 요청까지 가로챈다(`PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS=1`, run.mjs가 설정). 케이스에서 `apiMock.handler`로 응답을 정하고 `apiMock.calls`로 요청을 검사한다. 핸들러가 없으면 막는다. 실제 API는 부르지 않는다.
+- 테스트마다 확장 저장소와 모의 대화 기록을 비운다(`resetState`). 설정이 필요하면 `setSettings(ctx, {...})`.
 - `tests/e2e/specs/*.mjs`의 케이스를 파일 이름 순서대로 돌린다. 결과는 `tests/e2e/artifacts/`(`report.md`, 스크린샷, 실패 화면)에 남긴다.
 
 ## 실행
@@ -44,7 +46,7 @@ HEADED=1 node tests/e2e/run.mjs
 - 새 케이스를 넣었으면, 일부러 기능을 망가뜨려 그 케이스가 실제로 실패하는지 한 번 확인한다. 확인한 뒤 되돌린다.
 - 모의 페이지는 실측과 맞춘다. 근거는 `docs/m0-results.md`와 m0-probe 결과다. 실측이 바뀌면 fixture와 `selectors.js`를 함께 고친다.
 - UI 케이스는 디자인 토큰(`extension/src/top/theme.js`)도 검사한다. 사용자에게 보이는 UI는 제타 디자인 시스템을 따라야 한다.
-- 데모 모드(키 없음)로 P0 흐름이 끝까지 도는지는 항상 검사한다. 실제 LLM 호출 케이스는 키가 있을 때만 돌고, 없으면 SKIP한다.
+- 데모 모드(키 없음)로 P0 흐름이 끝까지 도는지는 항상 검사한다. LLM 케이스는 `apiMock`으로 요청 형식(헤더·모델·JSON 스키마)과 응답 처리(검사·오류·거절)를 본다.
 
 ## 실제 제타에서 보조 확인 (선택)
 

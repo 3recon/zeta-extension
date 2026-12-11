@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>제타 스토리 타임라인 설정</title>
+</head>
+<body>
+<main class="wrap">
+  <header class="page-head">
+    <h1>제타 스토리 타임라인 설정</h1>
+    <p class="sub">대화에서 노드 후보와 감정 태그를 어떻게 찾을지 정해요.</p>
+  </header>
+
+  <section class="card" aria-labelledby="mode-title">
+    <h2 id="mode-title">추출 방식</h2>
+    <div class="seg" role="radiogroup" aria-label="추출 방식">
+      <button type="button" role="radio" class="seg-btn" data-mode="demo" aria-checked="true">데모 모드</button>
+      <button type="button" role="radio" class="seg-btn" data-mode="claude" aria-checked="false">Claude API</button>
+    </div>
+    <p class="hint" data-role="mode-hint"></p>
+  </section>
+
+  <section class="card" data-role="claude-box" aria-labelledby="claude-title" hidden>
+    <h2 id="claude-title">Claude API</h2>
+
+    <label class="field">
+      <span class="label">API 키</span>
+      <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="sk-ant-로 시작하는 키">
+      <span class="hint">키는 이 브라우저의 확장 저장소(chrome.storage.local)에만 저장돼요. 코드나 다른 곳으로 보내지 않아요.</span>
+    </label>
+
+    <label class="field">
+      <span class="label">모델</span>
+      <select id="model"></select>
+    </label>
+
+    <div class="consent">
+      <p class="consent-text">Claude API를 쓰면 새 AI 답변이 끝날 때마다 <strong>그 답변과 직전 내 메시지</strong>, 이미 저장한 노드 이름이 Anthropic API로 전송돼요. 데모 모드에서는 아무것도 전송하지 않아요.</p>
+      <label class="check">
+        <input type="checkbox" id="consent">
+        <span>위 내용을 확인했고, 대화 일부를 전송하는 데 동의해요.</span>
+      </label>
+    </div>
+
+    <div class="row">
+      <button type="button" class="btn ghost" id="test">연결 확인</button>
+      <span class="status" data-role="test-status" aria-live="polite"></span>
+    </div>
+  </section>
+
+  <div class="actions">
+    <span class="status" data-role="save-status" aria-live="polite"></span>
+    <button type="button" class="btn primary" id="save">저장</button>
+  </div>
+</main>
+<script src="../src/shared/ns.js"></script>
+<script src="../src/shared/util.js"></script>
+<script src="../src/shared/emotions.js"></script>
+<script src="../src/shared/settings.js"></script>
+<script src="../src/shared/llm.js"></script>
+<script src="../src/top/theme.js"></script>
+<script src="options.js"></script>
+</body>
+</html>

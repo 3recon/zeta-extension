@@ -9,6 +9,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // 브라우저는 프로젝트 node_modules 안에 둔다 (%LOCALAPPDATA% 설치본은 이 환경에서 실행이 막힌다)
 //   설치: PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0';
+// 확장 서비스 워커의 네트워크 요청(Claude API)도 route로 가로챈다 (M3)
+process.env.PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS ??= '1';
 const { launch, ARTIFACTS, resetState } = await import('./harness.mjs');
 
 const here = path.dirname(fileURLToPath(import.meta.url));

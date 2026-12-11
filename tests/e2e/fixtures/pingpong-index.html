@@ -8,6 +8,7 @@
   - [role=log][aria-label="Chat messages"] column-reverse 목록, 메시지 = [data-key][data-index]
   - 키: first-guide / message-MESSAGE-<숫자>-<4자> / 보낸 직후 pending-user-message / 새 답변 local-reply-N
   - AI 답변: .swiper > .swiper-slide-active (+ 다음 슬라이드 로딩 점), 완료되면 동작 버튼 4개
+    활성 슬라이드 안은 서술 블록(svg + .chat) / 대사 블록(img + span.caption1 화자 + .whitespace-pre-wrap) 차례 (2026-12-11 실측)
   - 사용자 메시지: .ml-auto 안 .chat
   - 생성 중 전송 버튼 disabled, 새로고침하면 local-reply가 서버 키로 바뀐다
   조작(테스트용, 페이지 MAIN 월드): window.__mock.send(text), .regenerate(), .state()
@@ -48,7 +49,22 @@
   let history = JSON.parse(localStorage.getItem(LS) || 'null');
   if (!history) history = seedFor(room).map((m) => ({ ...m, key: serverKey(), done: true }));
   history.forEach((m) => { if (/^message-MESSAGE-(\d+)/.test(m.key)) serial = Math.min(serial, +RegExp.$1); });
-  const save = () => localStorage.setItem(LS, JSON.stringify(history.map((m) => ({ role: m.role, text: m.text, key: m.serverKey || m.key, done: true }))));
+  const save = () => localStorage.setItem(LS, JSON.stringify(history.map((m) => ({ role: m.role, text: m.text, segs: m.segs, key: m.serverKey || m.key, done: true }))));
+  // AI 답변 블록: [{ speaker(null=서술), text }]
+  const segsOf = (m) => m.segs || [{ speaker: null, text: m.text }];
+  // 스트리밍 중이면 앞에서부터 shown 글자까지만 보인다
+  const visibleSegs = (m) => {
+    const all = segsOf(m);
+    if (m.shown == null) return all;
+    let left = m.shown;
+    const out = [];
+    for (const sg of all) {
+      if (left <= 0) break;
+      out.push({ ...sg, text: sg.text.slice(0, left) });
+      left -= sg.text.length;
+    }
+    return out;
+  };
 
   let localSeq = 0;
   let busy = false;
@@ -56,11 +72,17 @@
   const sendBtn = document.getElementById('send');
   const ta = document.querySelector('textarea');
 
+  const blockHtml = (b) => b.speaker
+    ? `<div class="flex flex-row items-start"><img class="aspect-square size-8 shrink-0" alt="">
+        <div class="flex min-w-0 flex-col"><div class="flex min-w-0 flex-row"><span class="min-w-0 caption1">${esc(b.speaker)}</span></div>
+        <div class="relative min-w-0 self-start"><div class="flex w-fit flex-col"><div class="whitespace-pre-wrap text-white"><p>${esc(b.text)}</p></div></div></div></div></div>`
+    : `<div class="flex flex-row items-start"><div class="flex flex-row gap-2"><svg class="size-4 shrink-0"></svg>
+        <div class="flex flex-col"><div class="chat whitespace-pre-wrap"><p><em>${esc(b.text)}</em></p></div></div></div></div>`;
   const aiHtml = (m) => `
     <div class="relative flex flex-col">
       <div class="relative"><div><div><section class="relative flex flex-row">
         <div class="swiper swiper-initialized swiper-horizontal"><div class="swiper-wrapper">
-          <div class="swiper-slide swiper-slide-active"><div class="chat"><p><em>${esc(m.text)}</em></p></div></div>
+          <div class="swiper-slide swiper-slide-active"><div class="relative flex flex-col">${visibleSegs(m).map(blockHtml).join('')}</div></div>
           <div class="swiper-slide swiper-slide-next"><div class="flex h-[40px]"><div class="absolute inset-0 animate-loading-dot-plate"></div></div></div>
         </div></div>
       </section></div></div></div>
@@ -92,19 +114,24 @@
     sendBtn.disabled = busy && !keepSendEnabled;
   };
 
-  const replyFor = (text, n) => `(${n}번째 답) "${text}"라는 말에 주모가 잠시 머뭇거리다 장부를 내려놓는다. 등잔불이 흔들리고, 장부 귀퉁이에 김 진사의 수결이 보인다.`;
+  const replyFor = (text, n) => [
+    { speaker: null, text: `(${n}번째 답) "${text}"라는 말에 주모가 몸을 벌벌 떨며 장부를 치마폭에 감춘다. 장부 귀퉁이에 김 진사의 수결이 보인다.` },
+    { speaker: '주모', text: '"이, 이건 아무것도 아니에요!" 주모가 겁에 질려 고개를 젓는다.' },
+  ];
+  const joinSegs = (segs) => segs.map((b) => (b.speaker ? `${b.speaker} ` : '') + b.text).join(' ');
 
   let keepSendEnabled = false; // 전송 버튼이 생성 상태를 반영하지 않는 화면 변화 흉내
-  const stream = (ai, full, { chunk = 12, interval = 60, sendStaysEnabled = false } = {}) => new Promise((resolve) => {
+  const stream = (ai, segs, { chunk = 12, interval = 60, sendStaysEnabled = false } = {}) => new Promise((resolve) => {
     keepSendEnabled = sendStaysEnabled;
-    busy = true; ai.done = false; ai.text = ''; render();
+    const total = segs.reduce((n, b) => n + b.text.length, 0);
+    busy = true; ai.done = false; ai.segs = segs; ai.shown = 0; ai.text = ''; render();
     let i = 0;
     const tick = () => {
-      i = Math.min(full.length, i + chunk);
-      ai.text = full.slice(0, i) + (i < full.length ? ' ' : '');
+      i = Math.min(total, i + chunk);
+      ai.shown = i;
       render();
-      if (i < full.length) setTimeout(tick, interval);
-      else setTimeout(() => { ai.text = full; ai.done = true; busy = false; keepSendEnabled = false; render(); resolve(); }, interval);
+      if (i < total) setTimeout(tick, interval);
+      else setTimeout(() => { ai.shown = null; ai.text = joinSegs(segs); ai.done = true; busy = false; keepSendEnabled = false; render(); resolve(); }, interval);
     };
     setTimeout(tick, 200);
   });
@@ -123,7 +150,10 @@
   const regenerate = async (opts) => {
     const ai = [...history].reverse().find((m) => m.role === 'ai');
     if (!ai || busy) return;
-    await stream(ai, `(다시 생성) ${ai.text.replace(/^\(다시 생성\) /, '')} 이번에는 주모가 울음을 터뜨린다.`, opts);
+    await stream(ai, [
+      { speaker: null, text: '(다시 생성) 주모가 장부를 바닥에 내던지며 버럭 소리친다.' },
+      { speaker: '주모', text: '"김 진사 일은 묻지 마시오!" 주모가 격분해 노려본다.' },
+    ], opts);
     save();
   };
 

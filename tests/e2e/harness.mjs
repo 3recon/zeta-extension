@@ -25,14 +25,41 @@ export const URLS = {
 
 const fixture = (name) => fs.readFileSync(path.join(FIX, name), 'utf8');
 
+// Claude API 모의 (M3). 서비스 워커의 요청도 가로챈다(run.mjs가 PW_EXPERIMENTAL_SERVICE_WORKER_NETWORK_EVENTS=1 설정).
+//   apiMock.handler = ({ url, method, headers, body }) => ({ status, json })   없으면 요청을 막는다
+//   apiMock.calls   = 받은 요청 기록
+export const apiMock = { handler: null, calls: [] };
+
+// Messages API 응답 모양
+export const claudeReply = (obj, extra = {}) => ({
+  status: 200,
+  json: {
+    id: 'msg_test', type: 'message', role: 'assistant', model: extra.model || 'claude-opus-5-5',
+    content: [{ type: 'text', text: JSON.stringify(obj) }],
+    stop_reason: extra.stop_reason || 'end_turn', usage: { input_tokens: 10, output_tokens: 10 },
+  },
+});
+
 async function route(ctx) {
   await ctx.route('**/*', (r) => {
     const u = new URL(r.request().url());
+    if (u.protocol === 'chrome-extension:') return r.continue(); // 확장 자체 파일(옵션 화면 등)
     const html = (body) => r.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body });
     if (u.hostname === 'zeta-ai.io') return html(fixture('zeta.html'));
     if (u.hostname === 'frame.pingpong.ai' && u.pathname === '/v2/index.html') return html(fixture('pingpong-index.html'));
     if (u.hostname === 'frame.pingpong.ai' && u.pathname === '/v2/warm.html') return html(fixture('pingpong-warm.html'));
     if (u.hostname === 'example.com') return html(fixture('other-site.html'));
+    if (u.hostname === 'api.anthropic.com') {
+      const req = r.request();
+      let body = null;
+      try { body = req.postDataJSON(); } catch { body = req.postData(); }
+      const call = { url: u.href, path: u.pathname, method: req.method(), headers: req.headers(), body };
+      apiMock.calls.push(call);
+      if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST' } });
+      if (!apiMock.handler) return r.abort();
+      const res = apiMock.handler(call);
+      return r.fulfill({ status: res.status, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(res.json ?? {}) });
+    }
     return r.abort(); // 그 밖의 네트워크는 차단
   });
 }
@@ -125,6 +152,8 @@ export async function waitConnected(page, roomId, opts = {}) {
 
 // 테스트 사이 상태 초기화: 확장 저장소 + 모의 핑퐁 대화 기록
 export async function resetState(ctx) {
+  apiMock.handler = null;
+  apiMock.calls.length = 0;
   await currentSW(ctx).evaluate(() => chrome.storage.local.clear());
   const p = await ctx.newPage();
   await p.goto('https://frame.pingpong.ai/v2/warm.html');
@@ -145,6 +174,30 @@ export async function sendViaUI(page, text) {
   const f = chatFrame(page);
   await f.fill('textarea[name="message"]', text);
   await f.click('[data-testid="chat-send-button"]');
+}
+
+export async function setSettings(ctx, settings) {
+  await currentSW(ctx).evaluate((v) => chrome.storage.local.set({ 'zst:settings': v }), settings);
+}
+
+// 오른쪽 패널의 제안 목록과 추출 상태
+export function suggestState(page) {
+  return page.evaluate(() => {
+    const r = document.getElementById('zst-root')?.shadowRoot;
+    if (!r) return null;
+    return {
+      count: r.querySelector('[data-role="count"]')?.textContent,
+      extract: r.querySelector('[data-role="extract"]')?.textContent,
+      extractState: r.querySelector('[data-role="extract"]')?.dataset.state,
+      items: [...r.querySelectorAll('[data-role="suggest-list"] .item')].map((li) => ({
+        kind: li.querySelector('.kind')?.textContent,
+        name: li.querySelector('.name')?.textContent,
+        emo: li.querySelector('.emo-label')?.textContent,
+        who: li.querySelector('.emo-who')?.textContent,
+        border: getComputedStyle(li).borderLeftColor,
+      })),
+    };
+  });
 }
 
 export async function shot(page, name) {
