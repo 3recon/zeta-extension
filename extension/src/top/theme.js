@@ -69,7 +69,7 @@ ZST.theme = (() => {
     .foot {
       flex: none; padding: 10px 16px; border-top: 1px solid ${t.line};
       font-size: 10px; font-weight: 500; color: ${t.muted};
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      word-break: keep-all;
     }
   `;
 

@@ -29,7 +29,8 @@
     if (/^\/ko\/(vn\/)?rooms\/[0-9a-f-]{36}$/.test(p)) {
       const f = document.createElement('iframe');
       f.className = 'chat';
-      f.src = 'https://frame.pingpong.ai/v2/index.html';
+      // 모의 전용: 방별 대화 기록을 나누려고 해시에 방 ID를 넣는다 (실제 iframe 주소에는 방 ID가 없다)
+      f.src = 'https://frame.pingpong.ai/v2/index.html#room=' + p.split('/').pop();
       f.setAttribute('sandbox', 'allow-scripts allow-same-origin');
       app.appendChild(f);
       setTimeout(() => {

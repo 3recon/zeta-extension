@@ -3,7 +3,7 @@
   "name": "Zeta M0 Probe (개발용)",
   "version": "0.1.0",
   "description": "제타 채팅 iframe 구조 점검용. 개발 중에만 로드하고 점검이 끝나면 제거한다.",
-  "permissions": ["storage"],
+  "permissions": ["storage", "management"],
   "background": { "service_worker": "bg.js" },
   "content_scripts": [
     {

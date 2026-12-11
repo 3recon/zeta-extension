@@ -9,7 +9,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 // 브라우저는 프로젝트 node_modules 안에 둔다 (%LOCALAPPDATA% 설치본은 이 환경에서 실행이 막힌다)
 //   설치: PLAYWRIGHT_BROWSERS_PATH=0 npx playwright install chromium
 process.env.PLAYWRIGHT_BROWSERS_PATH ??= '0';
-const { launch, ARTIFACTS } = await import('./harness.mjs');
+const { launch, ARTIFACTS, resetState } = await import('./harness.mjs');
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const only = process.argv.slice(2);
@@ -29,6 +29,7 @@ const consoleErrors = [];
 const results = [];
 
 for (const t of tests) {
+  await resetState(env.ctx); // 테스트마다 저장소·모의 대화 기록을 비운다
   const page = await env.ctx.newPage();
   page.on('pageerror', (e) => consoleErrors.push(`[${t.id}] ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error' && /ZST|zst/.test(m.text())) consoleErrors.push(`[${t.id}] ${m.text()}`); });

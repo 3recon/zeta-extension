@@ -16,14 +16,21 @@
 | 바깥 → iframe 입력창 드래그·드롭 | **동작함.** 바깥 페이지의 `draggable` 요소에서 `text/plain`을 실어 입력창에 놓으니 글이 들어갔고 전송 버튼이 활성 상태로 바뀜(React가 값을 인식) | FR-06 드롭 방식 채택 가능. 다만 자동화 드래그라 `dragend`가 기록되지 않았고, 사용자 정의 MIME 타입이 iframe에서 읽히는지는 미확인 |
 | 바깥에서 엿본 postMessage | 대기 중 0건 | 제타↔핑퐁 통신은 MessageChannel 등 다른 경로로 보임. 우리 통신은 확장 메시징으로 따로 만든다 |
 
-## 확인 못 함 (iframe DOM 접근 필요)
+## iframe 안 실측 (점검용 확장 `tools/m0-probe`, 2026-12-11)
 
-Claude in Chrome의 JS 실행과 접근성 트리는 바깥 페이지에서만 동작하고, 다른 출처 iframe 안은 읽지 못한다.
+본문은 읽지 않고 구조·길이·해시만 수집했다. 테스트 메시지 2건은 사용자 허락을 받고 조선시대 RPG 방에서 보냈다.
 
-- data-key가 새로고침 후 유지되는지
-- 가상 스크롤(data-index 범위 변화)
-- 로딩 표시(message-loading) 클래스와 새 메시지 감지 순서
-- 네이티브 setter + input 이벤트 삽입
-- 드롭 시 사용자 정의 MIME 타입 수신 여부
+| 항목 | 결과 | 설계 영향 |
+| --- | --- | --- |
+| 메시지 요소 | `div.absolute.top-0.left-0[data-index][data-key]`, 스크롤 영역 `[role=log][aria-label="Chat messages"]`(column-reverse, scrollTop 0 = 맨 아래) | 셀렉터 확정 |
+| 키 | 서버 `message-MESSAGE-<13자리>-<4자>`, 안내문 `first-guide`, 보낸 직후 `pending-user-message`(약 15초 뒤 서버 키), 새 답변 `local-reply-N` | 새로고침 뒤 서버 키 12/12 유지, `local-reply-*` 2/2 서버 키로 바뀜 → ID = 서버 키, 없으면 본문 해시 |
+| `data-index` | 불러온 목록 기준. 긴 방에서 예전 페이지를 불러오자 최신 메시지가 31 → 71 | ID·턴 번호로 쓰지 않는다 |
+| 가상 스크롤 | 72개 방에서 DOM에는 15~29개. 위로 가면 아래 메시지가 빠지고, 맨 위에서 예전 페이지를 더 불러옴 | 본문을 반드시 함께 저장 |
+| 로딩 표시 | `message-loading` 없음. `animate-loading-dot-plate`는 완료 뒤에도 남음 | 요구사항 가정 수정 |
+| 완료 신호 | 생성 중: 답변 안 버튼 0개 + 전송 버튼 `disabled`. 완료 순간: Report·Edit·Regenerate with a request·Regenerate answers 버튼 + 전송 버튼 활성 | FR-01 완료 판정 기준 |
+| 화자 | AI = `.swiper`(보이는 답 `.swiper-slide-active`), 사용자 = `.ml-auto` 안 `.chat` | 다시 생성한 답은 슬라이드로 붙는다 |
+| 입력 | `textarea[name="message"]`(maxlength 5000), 전송 `[data-testid="chat-send-button"]` | M5에서 사용 |
 
-추가로 점검한 방(조선시대 RPG)은 메시지가 1개뿐이라 가상 스크롤을 볼 수 없다. 30턴 이상 쌓인 방이 필요하다.
+## 아직 확인 못 함
+
+- 드롭 시 사용자 정의 MIME 타입 수신 여부, 네이티브 setter 삽입 (M5에서 확인)

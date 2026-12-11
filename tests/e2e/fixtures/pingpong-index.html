@@ -2,20 +2,144 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<!-- frame.pingpong.ai/v2/index.html 모의: 가상 스크롤 목록(data-index 27부터), data-key 메시지, textarea 입력창 -->
+<!--
+  frame.pingpong.ai/v2/index.html 모의. 2026-12-11 실측 구조를 따른다
+  (docs/decisions/202612112301(실측셀렉터와M2감지저장설계).html):
+  - [role=log][aria-label="Chat messages"] column-reverse 목록, 메시지 = [data-key][data-index]
+  - 키: first-guide / message-MESSAGE-<숫자>-<4자> / 보낸 직후 pending-user-message / 새 답변 local-reply-N
+  - AI 답변: .swiper > .swiper-slide-active (+ 다음 슬라이드 로딩 점), 완료되면 동작 버튼 4개
+  - 사용자 메시지: .ml-auto 안 .chat
+  - 생성 중 전송 버튼 disabled, 새로고침하면 local-reply가 서버 키로 바뀐다
+  조작(테스트용, 페이지 MAIN 월드): window.__mock.send(text), .regenerate(), .state()
+-->
 <style>
   body { margin: 0; background: #1f1f20; color: #fff; font-family: sans-serif; }
-  #list { height: calc(100vh - 64px); overflow-y: auto; padding: 12px; box-sizing: border-box; }
-  form { height: 64px; display: flex; gap: 8px; padding: 12px; box-sizing: border-box; }
+  .log { height: calc(100vh - 64px); display: flex; flex-direction: column-reverse; overflow-y: auto; }
+  .row { padding: 8px 12px; }
+  .ml-auto { margin-left: auto; width: fit-content; background: #6728ff; border-radius: 12px; padding: 6px 10px; display: flex; gap: 6px; }
+  .actions button { width: 20px; height: 20px; }
+  .composer { height: 64px; display: flex; gap: 8px; padding: 12px; box-sizing: border-box; }
   textarea { flex: 1; }
 </style>
 </head>
 <body>
-<div id="list">
-  <div data-index="27"><div data-key="local-reply-14">조선시대에서 성별, 직업, 신분 등 자유롭게 살아보세요.</div></div>
-  <div data-index="28"><div data-key="local-user-15">주막에 들어가 주모에게 말을 건다.</div></div>
-  <div data-index="29"><div data-key="local-reply-16">주모가 "이, 이건 아무것도 아니에요" 하며 장부를 치마폭에 감춘다.</div></div>
+<div class="log" role="log" aria-label="Chat messages" tabindex="0"><div class="list" id="list"></div></div>
+<div class="composer">
+  <textarea name="message" maxlength="5000" rows="1" aria-label="내용 입력하기" placeholder="내용 입력하기"></textarea>
+  <button type="button" aria-label="Send" data-testid="chat-send-button" id="send">전송</button>
 </div>
-<form onsubmit="return false"><textarea placeholder="내용 입력하기"></textarea><button type="submit">전송</button></form>
+<script>
+(() => {
+  const room = (new URLSearchParams(location.hash.slice(1)).get('room')) || 'default';
+  const LS = `mock:${room}`;
+  const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  let serial = 8203009000000;
+  const serverKey = () => `message-MESSAGE-${serial -= 1013}-${Math.random().toString(36).slice(2, 6)}`; // 최신일수록 작은 수
+  const seedFor = (r) => r.startsWith('a7c7') ? [
+    { role: 'user', text: '주막에 들어가 주모에게 말을 건다.' },
+    { role: 'ai', text: '주모가 "이, 이건 아무것도 아니에요" 하며 장부를 치마폭에 감춘다. 장부 표지에는 김 진사, 쌀 열 섬 외상이라 적혀 있다.' },
+    { role: 'user', text: '장부를 보여 달라고 한다.' },
+    { role: 'ai', text: '주모는 고개를 젓더니 부엌으로 달아난다. 아궁이 옆에 장부가 떨어져 있다.' },
+  ] : [
+    { role: 'user', text: '관아 앞에 선다.' },
+    { role: 'ai', text: '사또가 마당에 나와 백성들을 내려다본다. 포졸들이 문을 지킨다.' },
+  ];
+
+  let history = JSON.parse(localStorage.getItem(LS) || 'null');
+  if (!history) history = seedFor(room).map((m) => ({ ...m, key: serverKey(), done: true }));
+  history.forEach((m) => { if (/^message-MESSAGE-(\d+)/.test(m.key)) serial = Math.min(serial, +RegExp.$1); });
+  const save = () => localStorage.setItem(LS, JSON.stringify(history.map((m) => ({ role: m.role, text: m.text, key: m.serverKey || m.key, done: true }))));
+
+  let localSeq = 0;
+  let busy = false;
+  const list = document.getElementById('list');
+  const sendBtn = document.getElementById('send');
+  const ta = document.querySelector('textarea');
+
+  const aiHtml = (m) => `
+    <div class="relative flex flex-col">
+      <div class="relative"><div><div><section class="relative flex flex-row">
+        <div class="swiper swiper-initialized swiper-horizontal"><div class="swiper-wrapper">
+          <div class="swiper-slide swiper-slide-active"><div class="chat"><p><em>${esc(m.text)}</em></p></div></div>
+          <div class="swiper-slide swiper-slide-next"><div class="flex h-[40px]"><div class="absolute inset-0 animate-loading-dot-plate"></div></div></div>
+        </div></div>
+      </section></div></div></div>
+      ${m.done ? `<div class="actions flex flex-row items-center gap-1.5 px-2">
+        <button type="button" aria-label="Report message"></button><button type="button" aria-label="Edit message"></button>
+        <button type="button" aria-label="Regenerate with a request"></button><button type="button" aria-label="Regenerate answers"></button>
+      </div>` : ''}
+    </div>`;
+  const userHtml = (m) => `
+    <div class="relative flex flex-col"><div class="ml-auto flex flex-row">
+      <div class="flex min-w-0 flex-col"><span class="caption1">나</span><div class="chat">${esc(m.text)}</div></div>
+      <button type="button" class="shrink-0"><img alt=""></button>
+    </div></div>`;
+
+  // React처럼 같은 키의 요소는 유지하고 내용만 바꾼다
+  const render = () => {
+    const rows = [{ key: 'first-guide', html: '<div class="guide">조선시대에서 자유롭게 살아보세요.</div>' }]
+      .concat(history.map((m) => ({ key: m.key, html: m.role === 'ai' ? aiHtml(m) : userHtml(m) })));
+    const existing = new Map([...list.children].map((el) => [el.getAttribute('data-key'), el]));
+    rows.forEach((r, i) => {
+      let el = existing.get(r.key);
+      if (!el) { el = document.createElement('div'); el.className = 'row absolute top-0 left-0 flex w-full flex-col'; el.setAttribute('data-key', r.key); }
+      existing.delete(r.key);
+      el.setAttribute('data-index', String(i));
+      if (el.__html !== r.html) { el.innerHTML = r.html; el.__html = r.html; }
+      if (list.children[i] !== el) list.insertBefore(el, list.children[i] || null);
+    });
+    existing.forEach((el) => el.remove());
+    sendBtn.disabled = busy && !keepSendEnabled;
+  };
+
+  const replyFor = (text, n) => `(${n}번째 답) "${text}"라는 말에 주모가 잠시 머뭇거리다 장부를 내려놓는다. 등잔불이 흔들리고, 장부 귀퉁이에 김 진사의 수결이 보인다.`;
+
+  let keepSendEnabled = false; // 전송 버튼이 생성 상태를 반영하지 않는 화면 변화 흉내
+  const stream = (ai, full, { chunk = 12, interval = 60, sendStaysEnabled = false } = {}) => new Promise((resolve) => {
+    keepSendEnabled = sendStaysEnabled;
+    busy = true; ai.done = false; ai.text = ''; render();
+    let i = 0;
+    const tick = () => {
+      i = Math.min(full.length, i + chunk);
+      ai.text = full.slice(0, i) + (i < full.length ? ' ' : '');
+      render();
+      if (i < full.length) setTimeout(tick, interval);
+      else setTimeout(() => { ai.text = full; ai.done = true; busy = false; keepSendEnabled = false; render(); resolve(); }, interval);
+    };
+    setTimeout(tick, 200);
+  });
+
+  const send = async (text, opts) => {
+    if (busy || !text) return;
+    const user = { role: 'user', text, key: 'pending-user-message', done: true };
+    const ai = { role: 'ai', text: '', key: `local-reply-${++localSeq}`, done: false };
+    history.push(user, ai);
+    await stream(ai, replyFor(text, history.filter((m) => m.role === 'ai').length), opts);
+    ai.serverKey = serverKey(); // 새로고침하면 이 키로 다시 그려진다
+    save();
+    setTimeout(() => { user.key = serverKey(); render(); save(); }, 400); // 보낸 메시지는 잠시 뒤 서버 키
+  };
+
+  const regenerate = async (opts) => {
+    const ai = [...history].reverse().find((m) => m.role === 'ai');
+    if (!ai || busy) return;
+    await stream(ai, `(다시 생성) ${ai.text.replace(/^\(다시 생성\) /, '')} 이번에는 주모가 울음을 터뜨린다.`, opts);
+    save();
+  };
+
+  // 위로 스크롤해 예전 페이지를 불러온 것처럼 앞에 완료된 메시지를 붙인다 (data-index가 다시 매겨진다)
+  let oldSerial = 8203099000000;
+  const prependOld = (n = 4) => {
+    const older = [];
+    for (let i = 0; i < n; i++) older.push({ role: i % 2 ? 'ai' : 'user', text: `예전 대화 ${i + 1}: 나루터에서 뱃사공과 흥정한다.`, key: `message-MESSAGE-${oldSerial -= 997}-old${i}`, done: true });
+    history.unshift(...older);
+    render();
+  };
+
+  sendBtn.addEventListener('click', () => { const t = ta.value.trim(); ta.value = ''; send(t); });
+  window.__mock = { send, regenerate, prependOld, state: () => ({ room, busy, keys: history.map((m) => m.key) }) };
+  setTimeout(render, 150); // 실제처럼 내용은 조금 늦게 그려진다
+})();
+</script>
 </body>
 </html>

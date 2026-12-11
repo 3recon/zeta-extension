@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · 실측 셀렉터와 M2 감지·저장 설계 (2026-12-11 23:01)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff; --danger:#f04438;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.warn { background:rgba(240,68,56,.15); color:#fda29b; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>판단 기록 — 실측 셀렉터와 M2 감지·저장 설계</h1>
+  <div class="meta">2026-12-11 23:01 · 작성 Claude · 근거: m0-probe 실측(조선시대 RPG 방 12개 메시지, 긴 방 72개 메시지), 테스트 메시지 2건 전송(사용자 허락)</div>
+
+  <h2>1. 실측 — 요구사항 문서의 가정과 달랐던 점</h2>
+  <table>
+    <tr><th>항목</th><th>요구사항 가정</th><th>실측</th></tr>
+    <tr><td>메시지 요소</td><td><code>[data-key]</code></td><td><code>[data-key][data-index]</code> 같은 요소. 절대 위치(가상 목록). 스크롤 영역 <code>[role="log"][aria-label="Chat messages"]</code>, <code>flex-direction: column-reverse</code></td></tr>
+    <tr><td>메시지 키</td><td><code>local-reply-14</code></td><td>서버 메시지: <code>message-MESSAGE-&lt;13자리&gt;-&lt;4자&gt;</code>. 새 AI 답변은 세션 동안 <code>local-reply-N</code>, 새로고침하면 서버 키로 바뀜. 보낸 메시지는 <code>pending-user-message</code> → 약 15초 뒤 서버 키. 안내문 <code>first-guide</code></td></tr>
+    <tr><td>키 유지</td><td>미확인</td><td>서버 키·본문 해시는 새로고침 후 12/12 유지. <code>local-reply-*</code>는 바뀜(2/2)</td></tr>
+    <tr><td><code>data-index</code></td><td>첫 렌더 27 → 절대 순번으로 가정</td><td><span class="chip warn">절대 순번 아님</span> 불러온 목록 기준. 긴 방에서 예전 메시지를 더 불러오자 같은 최신 메시지가 31 → 71로 바뀜</td></tr>
+    <tr><td>가상 스크롤</td><td>추정</td><td>확정. 72개 중 DOM에는 15~29개만. 위로 가면 아래쪽 메시지가 빠지고, 맨 위에서 예전 페이지를 더 불러옴</td></tr>
+    <tr><td>로딩 표시</td><td><code>message-loading</code> 클래스</td><td><span class="chip warn">없음</span> <code>animate-loading-dot-plate</code>는 완료 뒤에도 남는 다음 슬라이드 자리표시라 신호가 아님</td></tr>
+    <tr><td>답변 완료 신호</td><td>로딩 표시 사라짐</td><td>생성 중: AI 메시지 안 버튼 0개 + 전송 버튼 <code>disabled</code>. 완료: <code>Report / Edit / Regenerate with a request / Regenerate answers</code> 버튼 4개 등장 + 전송 버튼 활성</td></tr>
+    <tr><td>화자 구분</td><td>—</td><td>사용자: 오른쪽 정렬 <code>div.ml-auto</code> 안 <code>div.chat</code>. AI: <code>.swiper</code>(다시 생성한 답변이 슬라이드), 보이는 답은 <code>.swiper-slide-active</code></td></tr>
+    <tr><td>입력창</td><td>React 입력창</td><td><code>textarea[name="message"]</code>, maxlength 5000. 전송 버튼 <code>[data-testid="chat-send-button"]</code></td></tr>
+    <tr><td>M1 "메시지 0개"</td><td>—</td><td>셀렉터 문제가 아니라 iframe 내용이 그려지기 전에 한 번만 센 타이밍 문제</td></tr>
+  </table>
+
+  <h2>2. 판단</h2>
+
+  <div class="card">
+    <h3><span class="chip primary">D15</span> 메시지 ID = 서버 키, 없으면 본문 해시</h3>
+    <p><code>message-MESSAGE-*</code> 키가 있으면 그대로 ID로 쓴다. <code>local-reply-*</code>·<code>pending-*</code>이면 <code>h-&lt;해시&gt;</code>를 쓴다. 해시는 보이는 답(활성 슬라이드)의 본문 앞 300자로 만든다. 저장 레코드에는 해시를 항상 남겨, 새로고침 뒤 서버 키로 바뀐 같은 메시지를 해시로 다시 찾는다.</p>
+    <div class="why"><code>data-index</code>는 페이지를 더 불러오면 바뀌어 ID에 쓸 수 없다. CLAUDE.md의 "원문 해시 + 순번" 대비책 중 순번은 빼고 해시만 남긴다.</div>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D16</span> 답변 완료(FR-01) = 최신 AI 메시지에 동작 버튼 등장 + 전송 버튼 활성</h3>
+    <p>MutationObserver로 채팅 목록을 보다가, 위 두 조건이 300ms 동안 함께 유지되면 완료로 본다. 이미 있던 메시지(페이지를 열 때 보이던 것)는 새 메시지로 치지 않는다. 같은 메시지에서 본문 해시가 바뀌면(다시 생성) "다시 생성됨"으로 다시 알린다.</p>
+    <div class="why">요구사항의 <code>message-loading</code>은 없다. 버튼 등장과 전송 버튼 활성은 실측에서 같은 순간에 바뀌었다. 두 조건을 같이 보면 하나가 늦게 바뀌어도 잘못 판정하지 않는다.</div>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D17</span> 저장은 바깥 페이지가 채팅방 키로 (FR-07)</h3>
+    <p>iframe은 완료된 메시지(AI 답변 + 직전 사용자 메시지)를 바깥으로 보낸다. 바깥 페이지가 <code>chrome.storage.local</code>의 <code>zst:room:&lt;uuid&gt;</code>에 저장한다. 레코드: id, 서버 키, 화자, 해시, 본문(최대 2000자), 감지 순서, 시각. 방마다 최근 300개만 남긴다.</p>
+    <div class="why">채팅방 ID를 아는 쪽이 바깥 페이지라서, 저장도 그쪽이 한다. 가상 스크롤로 예전 메시지는 DOM에서 사라지므로 본문을 반드시 함께 저장한다. 본문을 2000자로 자르는 것은 M3 추출과 FR-15 원문 인용에 충분한 길이다.</div>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D18</span> 순서는 감지 순서로 매긴다</h3>
+    <p>"n턴"은 확장이 이 방에서 감지한 AI 답변의 순서로 매긴다(1부터). 서버 키의 숫자는 최신일수록 작아지는 역순 값이라, 보조 정렬 기준으로만 쓴다.</p>
+    <div class="why">절대 턴 번호는 전체 기록을 다 불러와야 알 수 있다. 시연 흐름("1턴에서 장부 저장 → 50턴 뒤 재주입")에는 확장이 본 순서로 충분하다.</div>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D19</span> 모의 페이지를 실측 구조로 다시 만든다</h3>
+    <p>E2E 모의 핑퐁 페이지에 실제 구조를 옮긴다: <code>role=log</code> 역방향 목록, 서버 키·<code>local-reply</code>·<code>pending</code> 키 전환, 스트리밍, 완료 버튼, 전송 버튼 disabled, 다시 생성, 새로고침 시 서버 키로 다시 그리기. M1 테스트가 놓친 "추정 셀렉터" 문제가 다시 생기지 않게 한다.</p>
+  </div>
+
+  <div class="card">
+    <h3><span class="chip primary">D20</span> 패널에 저장 상태만 작게 표시 (노드 UI는 M4)</h3>
+    <p>왼쪽 패널 아래 칸에 "저장한 답변 n개"를 보여 준다. 상태 칩 설명에는 iframe이 지금 보고 있는 메시지 수를 갱신해 보여 준다.</p>
+    <div class="why">M2만으로도 사용자가 감지·저장이 되는지 눈으로 확인할 수 있게 한다.</div>
+  </div>
+
+  <h2>3. 남은 것</h2>
+  <p style="color:var(--text-2)">드롭 시 사용자 정의 데이터 형식 전달 여부와 네이티브 setter 삽입은 M5에서 실측한다. 실제 제타에서 M2 감지를 확인하려면 메시지가 1개 더 필요하다.</p>
+</main>
+</body>
+</html>

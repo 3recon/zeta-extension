@@ -35,8 +35,12 @@ export default [
       await waitConnected(page, ROOMS.A);
       // warm.html(300ms 뒤 생성)이 frame/hello를 보내면 연결 대상이 바뀌어 '입력창 못 찾음'이 된다
       await page.waitForTimeout(1200);
-      const s = await waitConnected(page, ROOMS.A, { timeout: 2000 });
-      assert(/메시지 3개/.test(s.value.statusTitle), '메시지 수 감지 이상', s.value.statusTitle);
+      await waitConnected(page, ROOMS.A, { timeout: 2000 });
+      // iframe 내용은 연결 뒤에 그려지므로 상태 설명이 실제 메시지 수(안내문 제외 4개)로 갱신되는지 본다
+      const s = await waitFor(async () => {
+        const v = await panelState(page);
+        return { ok: /메시지 4개/.test(v.statusTitle) && /입력창 찾음/.test(v.statusTitle), value: v };
+      }, { label: '메시지 4개 · 입력창 찾음' });
       return s.value.statusTitle;
     },
   },

@@ -1,5 +1,5 @@
 // 제타 DOM·URL 셀렉터는 이 파일 한 곳에만 둔다. 제타 화면이 바뀌면 여기만 고친다.
-// 근거: docs/m0-results.md (2026-12-11 실측)
+// 근거: docs/m0-results.md, docs/decisions/202612112301(실측셀렉터와M2감지저장설계).html (2026-12-11 실측)
 ZST.SEL = Object.freeze({
   hosts: {
     top: /(^|\.)zeta-ai\.io$/,
@@ -12,10 +12,17 @@ ZST.SEL = Object.freeze({
   },
   frame: {
     chatPath: '/v2/index.html',
-    // 아래는 요구사항 문서 기준 추정값. M2에서 m0-probe 실측으로 확정한다.
-    message: '[data-key]',
-    messageIndex: '[data-index]',
-    loading: '[class*="message-loading"]',
-    input: 'textarea',
+    log: '[role="log"][aria-label="Chat messages"]', // 스크롤 영역 (column-reverse, 가상 목록)
+    message: '[data-key][data-index]', // data-index는 불러온 목록 기준이라 ID로 쓰지 않는다
+    ignoreKey: /^first-guide$/, // 방 첫 안내문
+    serverKey: /^message-MESSAGE-/, // 새로고침 뒤에도 유지되는 키
+    localKey: /^(local-reply-|pending-)/, // 이번 세션에만 쓰이는 임시 키
+    aiMarker: '.swiper', // AI 답변 (다시 생성한 답이 슬라이드로 붙는다)
+    aiText: '.swiper-slide-active', // 지금 보이는 답
+    userMarker: '.ml-auto', // 오른쪽 정렬된 사용자 메시지
+    userText: '.chat',
+    doneButtons: 'button[aria-label="Regenerate answers"], button[aria-label="Edit message"]', // 생성이 끝나야 붙는 버튼
+    sendButton: '[data-testid="chat-send-button"]', // 생성 중에는 disabled
+    input: 'textarea[name="message"]',
   },
 });

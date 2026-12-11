@@ -6,6 +6,7 @@ ZST.MSG = Object.freeze({
   FRAME_CONNECTED: 'frame/connected', // SW → 바깥: 새 채팅 iframe이 등록됨
   ROOM_CONTEXT: 'room/context', // 바깥 → iframe: 현재 채팅방 ID
   PING: 'ping', // 바깥 → iframe: 연결 확인
+  MESSAGE_DONE: 'message/done', // iframe → 바깥: AI 답변 생성 완료 (FR-01)
 });
 
 ZST.toFrame = (type, payload) => chrome.runtime.sendMessage({ route: 'frame', type, payload });

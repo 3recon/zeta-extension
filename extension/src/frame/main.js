@@ -1,5 +1,5 @@
 // 채팅 iframe(frame.pingpong.ai/v2/index.html) 쪽 진입점.
-// M1: 바깥 페이지와 연결만 한다. 메시지 감지(FR-01)와 입력(FR-06)은 이후 마일스톤에서 붙인다.
+// M1: 바깥 페이지와 연결. M2: AI 답변 완료 감지(FR-01) → 바깥 페이지로 전달(저장은 바깥, FR-07).
 (() => {
   const { SEL, MSG } = ZST;
 
@@ -10,7 +10,7 @@
   try { parentHost = new URL(parentOrigin).hostname; } catch { /* noop */ }
   if (!SEL.hosts.top.test(parentHost)) return; // 제타 밖에 박힌 핑퐁 iframe 제외
 
-  const state = { roomId: null };
+  const state = { roomId: null, detected: 0 };
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (!msg) return false;
@@ -26,13 +26,29 @@
           payload: {
             roomId: state.roomId,
             inputFound: !!document.querySelector(SEL.frame.input),
-            messageCount: document.querySelectorAll(SEL.frame.message).length,
+            messageCount: ZST.msgs.all().length,
+            detected: state.detected,
           },
         });
         return false;
       default:
         return false;
     }
+  });
+
+  // 바깥 페이지가 아직 준비되지 않았을 수 있어 몇 번 다시 보낸다
+  const sendDone = async (payload, attempt = 0) => {
+    try {
+      const r = await ZST.toTop(MSG.MESSAGE_DONE, payload);
+      if (r && r.ok) return;
+    } catch { /* 확장 재로드 등 */ }
+    if (attempt < 5) setTimeout(() => sendDone(payload, attempt + 1), 1000 * (attempt + 1));
+  };
+
+  ZST.detector.start((payload) => {
+    state.detected++;
+    ZST.log('AI 답변 완료', { key: payload.ai.key, len: payload.ai.text.length, regenerated: payload.regenerated });
+    sendDone({ ...payload, roomId: state.roomId });
   });
 
   chrome.runtime.sendMessage({ type: MSG.FRAME_HELLO }).catch(() => {});

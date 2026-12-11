@@ -25,5 +25,6 @@ await m0probe('watchStart') / ('watchGet') / ('watchStop')
 await m0probe('dropListen', { mode: 'native' | 'manual' }) → 드래그 → ('dropResult')
 await m0probe('insertTest') → ('clearInput')
 await m0probe('status', {}, { target: 'ext' })
-await m0probe('reload', {}, { target: 'ext' }) // 코드 수정 후 확장 다시 읽기 → 페이지 새로고침
+await m0probe('reload', {}, { target: 'ext' })     // 프로브 자신을 다시 읽기 → 페이지 새로고침
+await m0probe('reloadMain', {}, { target: 'ext' }) // 본 확장(extension/)을 껐다 켜서 최신 코드 반영 → 페이지 새로고침
 ```

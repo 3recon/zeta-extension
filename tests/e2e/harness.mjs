@@ -123,6 +123,30 @@ export async function waitConnected(page, roomId, opts = {}) {
   }, { label: `연결됨(${roomId.slice(0, 8)})`, ...opts });
 }
 
+// 테스트 사이 상태 초기화: 확장 저장소 + 모의 핑퐁 대화 기록
+export async function resetState(ctx) {
+  await currentSW(ctx).evaluate(() => chrome.storage.local.clear());
+  const p = await ctx.newPage();
+  await p.goto('https://frame.pingpong.ai/v2/warm.html');
+  await p.evaluate(() => localStorage.clear());
+  await p.close();
+}
+
+export const chatFrame = (page) => page.frames().find((f) => f.url().includes('frame.pingpong.ai/v2/index.html'));
+
+export async function readRoom(ctx, roomId) {
+  const k = `zst:room:${roomId}`;
+  const v = await currentSW(ctx).evaluate((key) => chrome.storage.local.get(key), k);
+  return v[k] || { messages: [], turns: 0 };
+}
+
+// 채팅 iframe에서 실제 UI로 보내기: 입력창에 쓰고 전송 버튼 클릭
+export async function sendViaUI(page, text) {
+  const f = chatFrame(page);
+  await f.fill('textarea[name="message"]', text);
+  await f.click('[data-testid="chat-send-button"]');
+}
+
 export async function shot(page, name) {
   fs.mkdirSync(ARTIFACTS, { recursive: true });
   const file = path.join(ARTIFACTS, `${name}.png`);

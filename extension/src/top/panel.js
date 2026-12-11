@@ -94,11 +94,29 @@ ZST.panel = (() => {
     document.documentElement.dataset.zstStatus = state; // 자동화 검증용
   };
 
-  const setRoom = (roomId) => {
+  const foot = { roomId: null, saved: null };
+  const renderFoot = () => {
     if (!root) return;
-    root.querySelector('[data-role="room"]').textContent = roomId ? `채팅방 ${roomId.slice(0, 8)} · v${ZST.version}` : '';
+    const parts = [];
+    if (foot.roomId) parts.push(`채팅방 ${foot.roomId.slice(0, 8)}`);
+    if (foot.roomId && foot.saved !== null) parts.push(`저장한 답변 ${foot.saved}개`);
+    if (foot.roomId) parts.push(`v${ZST.version}`);
+    root.querySelector('[data-role="room"]').textContent = parts.join(' · ');
+  };
+
+  const setRoom = (roomId) => {
+    foot.roomId = roomId;
+    foot.saved = null;
+    renderFoot();
     layout();
   };
 
-  return { mount, layout, setStatus, setRoom };
+  // FR-07: 이 채팅방에 저장된 AI 답변 수
+  const setSaved = (n) => {
+    foot.saved = n;
+    renderFoot();
+    document.documentElement.dataset.zstSaved = String(n); // 자동화 검증용
+  };
+
+  return { mount, layout, setStatus, setRoom, setSaved };
 })();
