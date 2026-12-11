@@ -26,5 +26,6 @@ await m0probe('dropListen', { mode: 'native' | 'manual' }) → 드래그 → ('d
 await m0probe('insertTest') → ('clearInput')
 await m0probe('status', {}, { target: 'ext' })
 await m0probe('reload', {}, { target: 'ext' })     // 프로브 자신을 다시 읽기 → 페이지 새로고침
-await m0probe('reloadMain', {}, { target: 'ext' }) // 본 확장(extension/)을 껐다 켜서 최신 코드 반영 → 페이지 새로고침
+await m0probe('reloadMain', {}, { target: 'ext' }) // 본 확장을 껐다 켬. 디스크의 새 파일은 다시 읽지 않으니 코드 변경은 chrome://extensions 새로고침 필요
+await m0probe('listExt', {}, { target: 'ext' })    // 로드된 확장의 이름·버전·사용 여부 (어느 사본이 로드됐는지 확인)
 ```
