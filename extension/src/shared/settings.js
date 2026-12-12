@@ -6,7 +6,7 @@ ZST.settings = (() => {
     { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (빠름)' },
     { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (가장 빠르고 저렴)' },
   ]);
-  const DEFAULTS = Object.freeze({ mode: 'demo', apiKey: '', model: MODELS[0].id, consent: false, consentAt: null });
+  const DEFAULTS = Object.freeze({ mode: 'demo', apiKey: '', model: MODELS[0].id, consent: false, consentAt: null, recallStyle: 'mix' });
 
   async function get() {
     const v = await chrome.storage.local.get(KEY);

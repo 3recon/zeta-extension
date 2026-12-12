@@ -49,7 +49,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     return true;
   }
   if (msg.type === ZST.MSG.SETTINGS_MODE) {
-    ZST.settings.get().then((s) => sendResponse({ ok: true, mode: s.mode }), () => sendResponse({ ok: false }));
+    ZST.settings.get().then((s) => sendResponse({ ok: true, mode: s.mode, recallStyle: s.recallStyle }), () => sendResponse({ ok: false }));
     return true;
   }
   if (msg.type === ZST.MSG.OPEN_OPTIONS) {

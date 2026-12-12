@@ -16,6 +16,30 @@
     retryTimer = setTimeout(() => connect(), RETRY_MS);
   };
 
+  // 패널을 그리고, 확정 기억을 채팅 iframe에도 보낸다(밑줄·툴팁·회상 문장, FR-24)
+  let lastView = null;
+  let syncKey = '';
+  function show(view) {
+    if (!view) return;
+    lastView = view;
+    panel.render(view);
+    syncFrame(view);
+  }
+  function syncFrame(view = lastView, force = false) {
+    const roomId = room.id;
+    if (!roomId || !view) return;
+    const nodes = [...view.events, ...view.items].map((n) => ({
+      id: n.id, kind: n.kind, name: n.name, aliases: n.aliases || [], summary: n.summary, turn: n.turn,
+      place: ZST.recall.placeOf(n, view.events),
+      journey: (n.appearances || []).map((a) => ({ emotion: a.emotion.emotion, turn: a.turn })),
+      recall: panel.recallText(n),
+    }));
+    const key = JSON.stringify(nodes);
+    if (!force && key === syncKey) return;
+    syncKey = key;
+    ZST.toFrame(MSG.MEMORY_SYNC, { roomId, nodes }).catch(() => { syncKey = ''; });
+  }
+
   const describe = (p) => `메시지 ${p.messageCount}개 · 입력창 ${p.inputFound ? '찾음' : '못 찾음'} · 이번에 감지 ${p.detected || 0}개`;
 
   // 상태 칩 설명만 새로 고친다 (iframe 내용은 연결 뒤에 그려지므로)
@@ -42,6 +66,7 @@
         retries = 0;
         panel.setStatus('connected', describe(pong.payload));
         ZST.log('채팅 iframe 연결됨', pong.payload);
+        syncFrame(lastView, true); // iframe은 방에 들어갈 때마다 새로 시작한다
         setTimeout(refreshStatus, 2500);
       } else {
         scheduleRetry();
@@ -70,7 +95,7 @@
     const applied = await store.setExtraction(roomId, { aiId: ai.id, hash: ai.hash }, result);
     ZST.log('추출', { ok: result.ok, source: result.source, nodes: result.ok ? result.nodes.map((n) => n.name) : [], merged: applied.merged, error: result.error });
     if (roomId !== room.id) return;
-    panel.render(applied.view);
+    show(applied.view);
     if (applied.merged && applied.merged.length) panel.pulse(applied.merged);
     panel.setExtractState(result.ok
       ? { state: 'done', source: result.source, count: result.nodes.length, merged: (applied.merged || []).length }
@@ -82,7 +107,7 @@
     if (!roomId) return { ok: false, error: 'no-room' };
     const r = await store.addExchange(roomId, payload);
     ZST.log('저장', { room: roomId.slice(0, 8), added: r.added, updated: r.updated, regenerated: payload.regenerated });
-    if (roomId === room.id) panel.render(r.view);
+    if (roomId === room.id) show(r.view);
     refreshStatus();
     if (r.ai) extract(roomId, r);
     return { ok: true, added: r.added, updated: r.updated, aiCount: r.aiCount };
@@ -115,6 +140,8 @@
     try {
       const r = await chrome.runtime.sendMessage({ type: MSG.SETTINGS_MODE });
       panel.setDemo(!r || !r.ok || r.mode !== 'claude');
+      panel.setRecallStyle(r && r.recallStyle);
+      if (lastView) show(lastView);
     } catch { panel.setDemo(true); }
   }
 
@@ -124,6 +151,12 @@
     if (msg.type === MSG.MESSAGE_DONE) {
       onMessageDone(msg.payload).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
       return true;
+    }
+    if (msg.type === MSG.MEMORY_HOVER) { panel.hover(msg.payload.id); return false; }
+    if (msg.type === MSG.RECALL_USED) {
+      if (room.id && msg.payload.ok) store.noteRecall(room.id, msg.payload.id).catch(() => {});
+      if (!msg.payload.ok) panel.toast('입력창을 찾지 못했어요. 채팅 화면을 한 번 눌러 주세요.', 'error');
+      return false;
     }
     if (msg.type === MSG.SELECTION_ADD) {
       onSelectionAdd(msg.payload).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
@@ -138,7 +171,7 @@
     if (!roomId) return;
     try {
       const out = await fn(roomId, ...args);
-      if (roomId === room.id && out) panel.render(out.view || out);
+      if (roomId === room.id && out) show(out.view || out);
       return out;
     } catch (e) {
       ZST.warn('패널 동작 실패', e);
@@ -158,13 +191,28 @@
     panel.reveal(out.id);
   });
 
+  // FR-06: 카드의 '회상 넣기' → 입력창 커서 위치에 넣기
+  panel.on('onRecall', async (id, text) => {
+    const roomId = room.id;
+    let r;
+    try { r = await ZST.toFrame(MSG.RECALL_INSERT, { text }); } catch { r = null; }
+    if (r && r.ok) {
+      panel.toast('회상 문장을 입력창에 넣었어요. 이어서 지금의 행동을 써 보세요.');
+      if (roomId) store.noteRecall(roomId, id).catch(() => {});
+    } else {
+      panel.toast('입력창을 찾지 못했어요. 채팅 화면을 한 번 눌러 주세요.', 'error');
+    }
+  });
+
   room.onChange(async (id) => {
     panel.setRoom(id);
     retries = 0;
     if (!id) { clearTimeout(retryTimer); return; }
     connect();
     try {
-      panel.render(await store.roomView(id));
+      lastView = null;
+      syncKey = '';
+      show(await store.roomView(id));
       panel.setExtractState(null);
     } catch { /* noop */ }
   });

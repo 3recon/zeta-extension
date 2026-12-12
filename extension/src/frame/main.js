@@ -20,6 +20,13 @@
         state.roomId = msg.payload.roomId;
         sendResponse({ ok: true });
         return false;
+      case MSG.MEMORY_SYNC:
+        if (ZST.marks && (!msg.payload.roomId || msg.payload.roomId === state.roomId)) ZST.marks.setNodes(msg.payload.nodes);
+        sendResponse({ ok: true, supported: !!(ZST.marks && ZST.marks.supported), marks: ZST.marks ? ZST.marks.stats.marks : 0 });
+        return false;
+      case MSG.RECALL_INSERT:
+        sendResponse(ZST.marks ? ZST.marks.insert(msg.payload.text) : { ok: false, error: 'no-marks' });
+        return false;
       case MSG.PING:
         sendResponse({
           ok: true,
@@ -48,6 +55,14 @@
   // 연결 신호를 먼저 보낸다: 감지기에 문제가 있어도 패널 연결은 유지된다
   chrome.runtime.sendMessage({ type: MSG.FRAME_HELLO }).catch(() => {});
   ZST.frame = state;
+
+  // FR-24·FR-06: 밑줄·툴팁·회상 넣기
+  if (ZST.marks) {
+    ZST.marks.start({
+      onHover: (id) => ZST.toTop(MSG.MEMORY_HOVER, { id }).catch(() => {}),
+      onRecall: (id, ok) => ZST.toTop(MSG.RECALL_USED, { id, ok, from: 'tooltip' }).catch(() => {}),
+    });
+  }
 
   // FR-04: 고른 글을 바깥 패널의 확인 카드로 보낸다
   if (ZST.selectAdd) ZST.selectAdd.start((payload) => ZST.toTop(MSG.SELECTION_ADD, payload).catch(() => {}));

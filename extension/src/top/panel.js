@@ -24,6 +24,7 @@ ZST.panel = (() => {
     lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
     flag: svg('<path d="M4 22V4a1 1 0 0 1 1-1h11l-2 4 2 4H5"/>'),
     x: svg('<path d="M18 6L6 18M6 6l12 12"/>', 14),
+    recall: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>', 14),
     pin: svg('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', 12),
   };
   // 물품 이름으로 고르는 종류 아이콘 (노드 이미지 FR-13 전까지)
@@ -35,7 +36,7 @@ ZST.panel = (() => {
   };
 
   let host, root, left, right, timer;
-  const state = { tab: 'events', onlyOpen: false, view: null, demo: false, draft: null, toNow: true }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
+  const state = { tab: 'events', onlyOpen: false, view: null, demo: false, draft: null, toNow: true, recallStyle: 'mix' }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
   const handlers = {};
 
   // ── DOM 도구 ──────────────────────────────────────────
@@ -62,6 +63,25 @@ ZST.panel = (() => {
   const emptyBox = (icon, title, desc, ...extra) => h('div', { class: 'empty' },
     h('div', { class: 'empty-icon', html: icon }), h('div', { class: 'empty-title' }, title), h('div', { class: 'empty-desc' }, desc), ...extra);
 
+  // ── 회상 (FR-15, FR-06) ───────────────────────────────
+  // 카드의 '회상 넣기' 버튼과 끌어 놓기에 같은 문장을 쓴다. 문장은 모델 없이 만든다.
+  const recallText = (node) => ZST.recall.build(node, state.recallStyle, { events: (state.view && state.view.events) || [] });
+  const recallBtn = (node) => h('button', {
+    type: 'button', class: 'recall-btn', data: { act: 'recall' }, title: `${node.name} 회상 문장을 입력창에 넣어요`,
+    onclick: (e) => { e.stopPropagation(); if (handlers.onRecall) handlers.onRecall(node.id, recallText(node)); },
+  }, h('span', { class: 'ico-s', html: ICON.recall }), '회상 넣기');
+  // 카드를 채팅 입력창으로 끌어다 놓으면 회상 문장이 들어간다(바깥 → iframe 드롭은 M0에서 확인)
+  const draggableCard = (node) => ({
+    draggable: 'true',
+    ondragstart: (e) => {
+      if (e.target.closest && e.target.closest('button')) return;
+      e.dataTransfer.setData('text/plain', recallText(node));
+      e.dataTransfer.effectAllowed = 'copy';
+      e.currentTarget.classList.add('dragging');
+    },
+    ondragend: (e) => e.currentTarget.classList.remove('dragging'),
+  });
+
   // ── 뼈대 ──────────────────────────────────────────────
   const build = () => {
     host = document.createElement('div');
@@ -82,6 +102,7 @@ ZST.panel = (() => {
         </nav>
         <div class="body" data-role="left-body"></div>
         <footer class="foot" data-role="room"></footer>
+        <div class="toast" data-role="toast" role="status" aria-live="polite"></div>
       </aside>
       <aside class="panel" data-side="right" hidden aria-label="새 기억">
         <header class="head">
@@ -213,8 +234,8 @@ ZST.panel = (() => {
           h('span', { class: `place-name${inherited ? ' inherited' : ''}`, title: inherited ? '앞 장면의 장소를 이어받았어요' : null }, place || '장소 미상'),
           h('span', { class: 'turn' }, turns),
           cur ? h('span', { class: 'here' }, '지금 위치') : null),
-        h('div', { class: 'ev', vars: { '--emo': emoColor(ev.emotion.emotion) } },
-          h('div', { class: 'ev-name' }, ev.name),
+        h('div', { class: 'ev', vars: { '--emo': emoColor(ev.emotion.emotion) }, title: '채팅 입력창으로 끌어다 놓으면 회상 문장이 들어가요', ...draggableCard(ev) },
+          h('div', { class: 'ev-head' }, h('div', { class: 'ev-name' }, ev.name), recallBtn(ev)),
           h('div', { class: 'ev-text' }, ev.summary),
           h('div', { class: 'meta' },
             emoChip(ev.emotion),
@@ -241,10 +262,10 @@ ZST.panel = (() => {
     const cards = v.items.map((it) => {
       const apps = it.appearances.slice(-MAX_JOURNEY);
       const evs = related(it, v.events);
-      return h('article', { class: `mem${it.complete ? ' complete' : ''}`, data: { nodeId: it.id, kind: 'item' } },
+      return h('article', { class: `mem${it.complete ? ' complete' : ''}`, data: { nodeId: it.id, kind: 'item' }, title: '채팅 입력창으로 끌어다 놓으면 회상 문장이 들어가요', ...draggableCard(it) },
         h('div', { class: 'mem-top' },
           h('div', { class: 'ico', html: itemIcon(it.name) }),
-          h('div', { class: 'mem-text' }, h('div', { class: 'nm' }, it.name), h('div', { class: 'ctx' }, it.summary))),
+          h('div', { class: 'mem-text' }, h('div', { class: 'nm-row' }, h('div', { class: 'nm' }, it.name), recallBtn(it)), h('div', { class: 'ctx' }, it.summary))),
         it.quote ? h('div', { class: 'quote' }, stripQuotes(it.quote)) : null,
         h('div', { class: 'flow', data: { role: 'journey' } },
           it.appearances.length > MAX_JOURNEY ? h('span', { class: 'arrow' }, '…') : null,
@@ -328,6 +349,41 @@ ZST.panel = (() => {
       const el = $(`[data-role="left-body"] [data-node-id="${CSS.escape(id)}"]`);
       if (el) flash(el);
     });
+  };
+
+  // 채팅 속 밑줄에 커서가 올라가면(FR-24, US-04) 그 카드가 있는 탭으로 옮겨 보이는 위치로 스크롤하고 강조한다
+  let hoverAt = 0;
+  const hover = (id) => {
+    if (!root || !state.view) return;
+    const node = [...state.view.events, ...state.view.items].find((n) => n.id === id);
+    if (!node) return;
+    const tab = node.kind === 'event' ? 'events' : 'items';
+    if (node.kind === 'event' && state.onlyOpen && node.state === 'resolved') { state.onlyOpen = false; renderLeft(); }
+    if (state.tab !== tab) { setTab(tab); state.toNow = false; }
+    const el = $(`[data-role="left-body"] [data-node-id="${CSS.escape(id)}"]`);
+    if (!el) return;
+    el.classList.add('hot');
+    clearTimeout(el._hotT);
+    el._hotT = setTimeout(() => el.classList.remove('hot'), FLASH_MS);
+    const now = Date.now();
+    if (now - hoverAt > 400) el.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    hoverAt = now;
+  };
+
+  // 짧은 알림(회상 넣기 결과 등)
+  let toastT = null;
+  const toast = (text, tone) => {
+    if (!root) return;
+    const el = $('[data-role="toast"]');
+    el.textContent = text;
+    el.dataset.tone = tone || '';
+    el.classList.add('on');
+    clearTimeout(toastT);
+    toastT = setTimeout(() => el.classList.remove('on'), 2200);
+  };
+
+  const setRecallStyle = (style) => {
+    state.recallStyle = ZST.recall.STYLES.includes(style) ? style : 'mix';
   };
 
   // ── 오른쪽: 후보 (FR-03) ─────────────────────────────
@@ -485,7 +541,7 @@ ZST.panel = (() => {
   };
 
   return {
-    mount, layout, setStatus, setRoom, setSaved, setDemo, render, reveal, pulse, setExtractState,
+    mount, layout, setStatus, setRoom, setSaved, setDemo, render, reveal, pulse, hover, toast, setRecallStyle, recallText, setExtractState,
     openDraft, fillDraft, closeDraft, on, onOpenOptions,
   };
 })();

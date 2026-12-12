@@ -260,6 +260,19 @@ ZST.store = (() => {
   const confirm = (roomId, id) => setStatus(roomId, id, 'confirmed');
   const dismiss = (roomId, id) => setStatus(roomId, id, 'dismissed');
 
+  // 회상 넣기 사용 기록 (FR-06·FR-19): 몇 번, 마지막으로 몇 턴에 대화에 다시 엮었는지
+  const noteRecall = (roomId, id) => serial(async () => {
+    const room = await getRoom(roomId);
+    const n = room.nodes.find((x) => x.id === id);
+    if (n) {
+      n.recalls = (n.recalls || 0) + 1;
+      n.recalledTurn = room.turns;
+      n.recalledAt = now();
+      await save(room);
+    }
+    return { recalls: n ? n.recalls : 0 };
+  });
+
   // FR-04: 사용자가 확인한 초안을 바로 확정 기억으로 저장한다. 같은 이름이 있으면 그 기억에 합친다.
   // ref: { id, hash } 고른 글이 있던 메시지. 저장된 메시지면 그 턴, 아니면 지금 턴.
   const addManual = (roomId, draft, ref = {}) => serial(async () => {
@@ -330,6 +343,6 @@ ZST.store = (() => {
   }
 
   return {
-    getRoom, addExchange, setExtraction, confirm, dismiss, addManual, seedDemo, roomView, aiCount, context, keyOf, EXPIRE_TURNS,
+    getRoom, addExchange, setExtraction, confirm, dismiss, noteRecall, addManual, seedDemo, roomView, aiCount, context, keyOf, EXPIRE_TURNS,
   };
 })();

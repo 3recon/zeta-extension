@@ -211,6 +211,30 @@ ZST.theme = (() => {
     }
     .mem.locked .ico { background: ${t.surface}; color: ${t.muted}; }
     .locked-text { font-size: 12px; word-break: keep-all; }
+    /* 회상 넣기 (FR-06, FR-15) */
+    .ev-head, .nm-row { display: flex; align-items: center; gap: 6px; justify-content: space-between; min-width: 0; }
+    .ev-head .ev-name, .nm-row .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .recall-btn {
+      all: unset; flex: none; cursor: pointer; height: 22px; padding: 0 8px; border-radius: ${t.radiusPill};
+      display: inline-flex; align-items: center; gap: 4px;
+      background: ${t.accentSoft}; color: ${t.accent}; font: 600 11px/1 ${t.font};
+      opacity: .55; transition: opacity .15s ${t.ease}, filter .15s ${t.ease};
+    }
+    .ev:hover .recall-btn, .mem:hover .recall-btn, .recall-btn:focus-visible { opacity: 1; }
+    .recall-btn:hover { filter: brightness(1.2); }
+    .recall-btn:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 1px; }
+    .ev[draggable="true"], .mem[draggable="true"] { cursor: grab; }
+    .dragging { opacity: .5; }
+    .hot { box-shadow: 0 0 0 2px ${t.accent}; transition: box-shadow .15s ${t.ease}; }
+    .toast {
+      position: absolute; left: 12px; right: 12px; bottom: 44px; padding: 10px 12px; border-radius: ${t.radiusMd};
+      background: ${t.elevated}; color: ${t.text}; font: 500 12px/1.4 ${t.font}; text-align: center;
+      box-shadow: 0 8px 24px rgba(0,0,0,.45); opacity: 0; transform: translateY(6px); pointer-events: none;
+      transition: opacity .2s ${t.ease}, transform .2s ${t.ease}; word-break: keep-all;
+    }
+    .toast.on { opacity: 1; transform: none; }
+    .toast[data-tone="error"] { color: ${t.danger}; }
+    @container (max-width: 250px) { .recall-btn { padding: 0 6px; } }
     .flash { animation: flash ${1.6}s ${t.ease}; }
     @keyframes flash {
       0%, 60% { box-shadow: 0 0 0 2px ${t.accent}; }

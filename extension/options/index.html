@@ -49,6 +49,17 @@
     </div>
   </section>
 
+  <section class="card" aria-labelledby="recall-title">
+    <h2 id="recall-title">회상 문장</h2>
+    <div class="seg" role="radiogroup" aria-label="회상 문장 방식">
+      <button type="button" role="radio" class="seg-btn" data-recall="mix" aria-checked="true">혼합</button>
+      <button type="button" role="radio" class="seg-btn" data-recall="summary" aria-checked="false">요약</button>
+      <button type="button" role="radio" class="seg-btn" data-recall="quote" aria-checked="false">원문</button>
+    </div>
+    <p class="hint">기억 카드의 '회상 넣기'나 끌어 놓기로 입력창에 들어가는 문장이에요. 지난 장면을 다시 꺼내 이야기를 이어요.</p>
+    <p class="preview" data-role="recall-preview"></p>
+  </section>
+
   <div class="actions">
     <span class="status" data-role="save-status" aria-live="polite"></span>
     <button type="button" class="btn primary" id="save">저장</button>
@@ -59,6 +70,7 @@
 <script src="../src/shared/emotions.js"></script>
 <script src="../src/shared/settings.js"></script>
 <script src="../src/shared/llm.js"></script>
+<script src="../src/shared/recall.js"></script>
 <script src="../src/top/theme.js"></script>
 <script src="options.js"></script>
 </body>

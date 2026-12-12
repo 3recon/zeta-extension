@@ -42,6 +42,7 @@
     .btn.primary { background: ${t.primary}; color: #fff; }
     .btn.ghost { background: ${t.elevated}; color: ${t.text}; }
     .btn[disabled] { opacity: .5; cursor: default; }
+    .preview { margin: 12px 0 0; padding: 12px 14px; border-radius: ${t.radiusMd}; background: ${t.elevated}; font-size: 13px; color: ${t.text}; word-break: keep-all; }
     .status { font-size: 12px; color: ${t.text3}; word-break: keep-all; }
     .status[data-tone="ok"] { color: ${t.success}; }
     .status[data-tone="error"] { color: ${t.danger}; }
@@ -49,7 +50,7 @@
   document.head.appendChild(style);
 
   const $ = (s) => document.querySelector(s);
-  const state = { mode: 'demo' };
+  const state = { mode: 'demo', recallStyle: 'mix' };
   const HINT = {
     demo: 'API 키 없이 이 컴퓨터 안에서 찾아요. 감정은 확장에 들어 있는 작은 분류 모델이, 후보는 사전이 찾아요. 대화는 어디로도 전송되지 않아요.',
     claude: '새 AI 답변마다 Claude를 한 번 불러 후보 0~3개와 화자별 감정을 찾아요. API 사용료는 내 키로 청구돼요.',
@@ -59,9 +60,23 @@
 
   const setMode = (mode) => {
     state.mode = mode;
-    document.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
+    document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
     $('[data-role="claude-box"]').hidden = mode !== 'claude';
     $('[data-role="mode-hint"]').textContent = HINT[mode];
+    say('[data-role="save-status"]', '');
+  };
+
+  // 회상 문장 미리보기: 시연용 이야기의 장부(1턴 주막)
+  const SAMPLE = {
+    kind: 'item', name: '장부', turn: 1, quote: '"이, 이건 아무것도 아니에요"', reinject: '주모가 두려워하며 감추던 장부',
+    summary: "'김 진사, 쌀 열 섬 외상'이 적힌 주막의 장부",
+    appearances: [{ turn: 1, place: '주막', emotion: { emotion: 'fear', intensity: 2, speaker: '주모' } }],
+    emotion: { emotion: 'fear', intensity: 2, speaker: '주모' },
+  };
+  const setRecall = (style) => {
+    state.recallStyle = ZST.recall.STYLES.includes(style) ? style : 'mix';
+    document.querySelectorAll('[data-recall]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.recall === state.recallStyle)));
+    $('[data-role="recall-preview"]').textContent = `예) ${ZST.recall.build(SAMPLE, state.recallStyle).trim()}`;
     say('[data-role="save-status"]', '');
   };
 
@@ -73,6 +88,7 @@
     $('#model').value = s.model;
     $('#consent').checked = !!s.consent;
     setMode(s.mode);
+    setRecall(s.recallStyle);
   }
 
   async function save() {
@@ -89,6 +105,7 @@
       model: $('#model').value,
       consent,
       consentAt: consent ? prev.consentAt || new Date().toISOString() : null,
+      recallStyle: state.recallStyle,
     });
     say('[data-role="save-status"]', state.mode === 'claude' ? '저장했어요. 다음 AI 답변부터 Claude로 찾아요.' : '저장했어요. 기본 모드(키 없이)로 찾아요.', 'ok');
   }
@@ -108,7 +125,8 @@
     }
   }
 
-  document.querySelectorAll('.seg-btn').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+  document.querySelectorAll('[data-recall]').forEach((b) => b.addEventListener('click', () => setRecall(b.dataset.recall)));
   $('#save').addEventListener('click', save);
   $('#test').addEventListener('click', test);
   load();

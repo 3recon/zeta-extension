@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · M5 밑줄·회상 설계 (2026-12-13 03:57)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff; --danger:#f04438;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.warn { background:rgba(240,68,56,.15); color:#fda29b; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>M5 밑줄·회상 — 채팅 속 밑줄과 사연, 회상 문장, 회상 넣기</h1>
+  <p class="meta">2026-12-13 03:57 · 이전 기록: 202612130337(M4기억패널설계) · 기준: requirement-v3.md · 브랜치: v3-recall · 사용자 지시(/goal): 테스트 → 이상점 수정 → 다음 단계를 완성까지 반복</p>
+
+  <h2>1. 범위</h2>
+  <div class="card"><h3>FR-24, FR-15, FR-06</h3>
+    <p>확정한 기억이 채팅 속에서 다시 보이고(밑줄·사연), 지난 장면을 한 번에 대화로 다시 엮게(회상 문장·회상 넣기) 한다. 표시 기능은 모델을 부르지 않는다.</p>
+    <p class="why">빠진 것: 툴팁의 [원문 보기]는 M7에서 붙인다(자리만 열어 둠). 사용 기록 요약·내보내기(FR-19)는 M8, 이번에는 회상 넣기 횟수와 턴만 노드에 남긴다.</p></div>
+
+  <h2>2. 판단</h2>
+  <div class="card"><h3>D59. 밑줄은 AI 답변의 보이는 슬라이드에만, 낱말 경계를 지켜 칠한다 <span class="chip primary">FR-24</span></h3>
+    <p>iframe 스크립트가 바깥에서 받은 확정 기억(이름·별칭)으로 정규식을 만들어, AI 메시지의 활성 슬라이드 글자 노드에서 찾는다. 긴 이름을 먼저 찾고('외상 장부' &gt; '장부'), 앞 글자가 한글이면 버리고, 뒤에 한글이 붙으면 조사(을·를·이·가·의·에서…)일 때만 칠한다. '장부를'은 칠하고 '장부상'은 칠하지 않는다. 사용자 메시지는 칠하지 않는다.</p>
+    <p>그리기는 CSS Custom Highlight API(<code>::highlight(zst-mem)</code>) 하나라 제타 DOM을 전혀 바꾸지 않는다. DOM 변화는 MutationObserver로 받아 150ms 모아 다시 계산한다(가상 스크롤로 메시지가 들고 날 때도 같다). 지원하지 않는 브라우저는 밑줄 없이 패널만 쓴다.</p>
+    <p class="why">사용자 메시지까지 칠하면 내가 쓴 말에 줄이 그어져 산만하다. 조사 규칙이 없으면 '도'(은장도·도망)처럼 짧은 낱말이 다른 낱말 속에서 칠해진다. 두 글자 미만 이름은 칠하지 않는다.</p></div>
+
+  <div class="card"><h3>D60. 사연 툴팁은 커서 아래 글자로 판정하고, iframe 밖으로 나가면 닫는다 <span class="chip primary">FR-24 · US-04</span></h3>
+    <p>Highlight는 요소가 아니라 이벤트를 받지 않는다. 그래서 mousemove(프레임당 1회)에서 <code>caretPositionFromPoint</code>로 커서 아래 글자를 찾아, 그 글자를 담은 밑줄 범위가 있으면 툴팁을 띄운다. 툴팁은 iframe 문서 최상위에 붙인 Shadow DOM이다: 종류, 첫 등장(턴·장소), 사연 한 줄, 감정 여정(최근 5단계), [회상 넣기], "입력창으로 끌어다 놓아도 돼요". 툴팁 자체도 끌 수 있다.</p>
+    <p>동시에 바깥 패널에 알려, 그 카드가 있는 탭으로 옮기고 보이는 위치로 스크롤한 뒤 테두리로 강조한다. 커서가 채팅 iframe 밖으로 나가면 iframe에는 mousemove가 더 오지 않으므로 <code>mouseleave</code>·<code>blur</code>에서도 닫는다.</p>
+    <p class="why">테스트에서 커서를 바깥 페이지로 옮겼는데 툴팁이 남는 문제를 찾아 고쳤다. 탭을 옮기는 것은 요건("보이는 위치로 스크롤")을 따랐다. 강조는 1.6초 뒤 사라진다.</p></div>
+
+  <div class="card"><h3>D61. 회상 문장: '(회상: 턴, 장소)' 표시 + 대사는 따옴표, 서술은 *별표* <span class="chip primary">FR-15</span></h3>
+    <p>혼합(기본): <code>(회상: 1턴, 주막) '이, 이건 아무것도 아니에요' — 주모가 두려워하며 감추던 장부. </code> · 요약: 표시 + 회상 구절 · 원문: <code>(회상: 1턴, 주막 · 주모의 두려움) 주모: "이, 이건 아무것도 아니에요" </code>. 원문에 대사가 있으면 그 대사만, 없으면 서술 1~2문장(60자 안)을 <code>*별표*</code>로 감싼다. 보여 줄 글에 당시 감정이 드러나지 않으면 표시에 '화자의 감정'을 붙인다. 끝에 공백을 두어 이어서 지금의 행동을 쓰게 한다.</p>
+    <p>장소는 사건이면 자기 장소(없으면 앞 사건의 장소), 물품이면 처음 나온 장면의 장소다. 설정 화면에서 방식을 고르고 미리보기로 확인한다.</p>
+    <p class="why">요건 예시는 사용자의 행동까지 한 문장으로 이어 붙였지만, 행동은 사용자가 써야 하는 부분이라 비워 둔다. 서술을 따옴표로 감싸면 대사처럼 읽혀서, 롤플레이에서 흔한 서술 표기(*…*)를 썼다. 회상 구절에 이미 '두려워하며'가 있으면 감정을 겹쳐 쓰지 않는다.</p></div>
+
+  <div class="card"><h3>D62. 회상 넣기: 마지막 커서 위치에 네이티브 setter로 넣는다 <span class="chip primary">FR-06</span></h3>
+    <p>패널 카드(노선도 역·도감 카드)와 툴팁에 [회상 넣기]를 둔다. 누르면 바깥 → iframe 메시지로 문장을 보내고, iframe이 입력창 값을 <code>HTMLTextAreaElement.prototype</code>의 value setter로 바꾼 뒤 <code>input</code> 이벤트를 보낸다. 넣는 자리는 입력창의 마지막 커서 위치(패널을 누르면 입력창 포커스가 빠지므로 keyup·click·select·input·focusout에서 기억)이며, 앞 글자가 공백이 아니면 띄어 쓴다. 넣은 뒤 커서를 문장 끝에 두고 패널에 알림을 띄운다.</p>
+    <p>카드는 끌 수도 있다(<code>text/plain</code>에 같은 문장). 바깥 → iframe 입력창 드롭은 M0 실측에서 동작을 확인했다. 넣을 때마다 그 기억에 회상 횟수와 턴을 남긴다(FR-19 준비).</p>
+    <p class="why">버튼은 드롭이 안 되는 환경의 대안이자 노트북 터치패드 사용자에게 더 쉬운 길이다. 입력창 maxlength(5000)는 넘기지 않는다.</p></div>
+
+  <h2>3. 검증</h2>
+  <table>
+    <tr><th>케이스</th><th>확인한 것</th></tr>
+    <tr><td>M5-01</td><td>불러오기 후 AI 답변의 '장부' 3곳만 밑줄, 사용자 메시지 제외, 채팅 DOM(innerHTML) 그대로, 밑줄 스타일 적용</td></tr>
+    <tr><td>M5-02</td><td>밑줄 호버 → 툴팁(물품 · 장부 · 첫 등장 1턴 · 주막 · 두려움→분노 · 회상 넣기), 제타 토큰 배경, 금지 문구 없음, 패널이 물품 탭으로 옮겨 카드 강조, 커서가 iframe 밖으로 나가면 닫힘</td></tr>
+    <tr><td>M5-03</td><td>툴팁 회상 넣기 → 혼합 문장 입력, input 이벤트, 입력창 포커스, 회상 횟수 1</td></tr>
+    <tr><td>M5-04</td><td>패널 버튼 → 마지막 커서 위치(문장 중간)에 띄어 써서 들어가고 뒷부분 유지, 알림</td></tr>
+    <tr><td>M5-05</td><td>원문 방식(대사·서술 *별표*), 요약 방식으로 설정 바꾸면 바로 반영</td></tr>
+    <tr><td>M5-06</td><td>카드 끌기 → text/plain에 회상 문장</td></tr>
+    <tr><td>M5-07</td><td>새 답변에도 밑줄, '장부상' 제외·'장부를'·'옥가락지는' 포함</td></tr>
+    <tr><td>M5-08</td><td>옵션 화면 방식 선택 → 미리보기 변경 → 저장</td></tr>
+  </table>
+</main>
+</body>
+</html>
