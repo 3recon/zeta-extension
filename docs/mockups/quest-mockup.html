@@ -115,7 +115,7 @@
   .item.locked { display:flex; align-items:center; gap:10px; color:var(--muted); border-style:dashed; border-color:var(--line2); background:transparent; }
   .item.locked .ico { background:var(--surface); color:var(--muted); }
 
-  /* 오른쪽: 알림 */
+  /* 오른쪽: 이야기 잇기 */
   .sec { font-size:12px; font-weight:600; color:var(--text3); margin:4px 2px 8px; display:flex; align-items:center; gap:6px; }
   .sec:not(:first-child) { margin-top:18px; }
   .card { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
@@ -197,9 +197,9 @@
     </div>
   </section>
 
-  <!-- 오른쪽: 알림 -->
+  <!-- 오른쪽: 이야기 잇기 -->
   <section class="panel">
-    <div class="head"><div class="title">알림</div><span class="chip" id="alertChip">0</span></div>
+    <div class="head"><div class="title">이야기 잇기</div><span class="chip" id="alertChip">0</span></div>
     <div class="body" id="right"></div>
   </section>
 </div>
@@ -264,8 +264,8 @@ const BASE = () => ({
 let S = BASE();
 
 const GUIDE = [
-  '41턴째 관아 장면이에요. 왼쪽은 그동안 쌓인 기억(사건 노선도·물품 도감), 오른쪽은 확장이 먼저 꺼내 주는 알림이에요.',
-  'AI가 장부를 잊었어요. 확장이 이를 알아채고 1턴의 기억을 오른쪽에 띄웠어요. "회상으로 넣기"를 눌러 보세요.',
+  '41턴째 관아 장면이에요. 왼쪽은 그동안 쌓인 기억(사건 노선도·물품 도감), 오른쪽은 이야기를 이어 주는 이야기 잇기 패널이에요.',
+  '장부 이야기가 다시 등장했어요. 1턴에 쌓인 장부의 기억이 오른쪽에 떠올랐어요. "회상으로 넣기"를 눌러 이야기를 이어 보세요.',
   '회상 문장이 입력창에 들어갔어요. 이제 쌓인 기억(장부 + 김 진사의 부인)으로 퀘스트가 만들어졌어요. 수락해 보세요.',
   '퀘스트를 수락하자 AI가 그 상황을 이야기에 깔도록 조건이 입력창에 들어갔어요. 대화가 진행되면 조건이 하나씩 채워져요.',
   '조건이 모두 채워졌어요. 퀘스트 클리어! 장부가 거쳐 온 감정 여정이 보상으로 펼쳐져요.',
@@ -342,9 +342,9 @@ function renderRight() {
       </div>`;
   }
   if (A.recall) {
-    h += `<div class="sec">기억 알림</div>
+    h += `<div class="sec">다시 등장</div>
       <div class="card warn in">
-        <div class="k">${ICON.alert}AI가 잊은 것 같아요</div>
+        <div class="k">${ICON.alert}지난 장면과 이어져요</div>
         <div class="h">장부는 34턴에 이미 사또가 봤어요</div>
         <div class="p">1턴 주막 · 주모가 두려움에 떨며 감추던 장부. 사또는 34턴에 이 장부를 보고 격분했어요.</div>
         <div class="from">${emo('fear')}<span class="arrow" style="color:var(--muted);font-size:11px">→</span>${emo('anger')}</div>
@@ -359,7 +359,7 @@ function renderRight() {
         <div class="acts"><button class="btn sm ghost">무시</button><button class="btn sm">확정</button></div>
       </div>`;
   }
-  if (!h) h = '<div class="empty-note">지금은 알림이 없어요.</div>';
+  if (!h) h = '<div class="empty-note">지금은 이어 줄 이야기가 없어요.</div>';
   R.innerHTML = h;
   $('alertChip').textContent = [A.quest, A.questOffer, A.recall, A.cand].filter(Boolean).length;
   const bind = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };

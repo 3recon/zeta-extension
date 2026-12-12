@@ -39,7 +39,7 @@ for (const t of tests) {
   let status = 'PASS', note = '', detail;
   try {
     const r = await t.run({ ...env, page });
-    if (r && r.skip) { status = 'SKIP'; note = r.skip; } else note = r || '';
+    if (r && r.skip) { status = 'SKIP'; note = r.skip; } else note = r && typeof r === 'object' ? JSON.stringify(r) : r || '';
   } catch (e) {
     status = 'FAIL';
     note = e.message;

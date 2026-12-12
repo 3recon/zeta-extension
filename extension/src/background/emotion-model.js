@@ -3,6 +3,11 @@
 ZST.emotionModel = (() => {
   const URL_ = 'offscreen/emotion.html';
   let creating = null;
+  let present = null;
+
+  // 모델 파일은 확장에 기본으로 들어 있지 않다(FR-21 보류, D37·D38). 있을 때만 offscreen 문서를 띄운다.
+  const available = () => (present ||= fetch(chrome.runtime.getURL('models/emotion/meta.json'))
+    .then((r) => r.ok, () => false));
 
   async function ensure() {
     const ctx = await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] });
@@ -33,13 +38,14 @@ ZST.emotionModel = (() => {
 
   // 문장들을 한 번에 분류. 결과: Map(문장 → {emotion, intensity, p} | null)
   async function classify(sentences) {
+    if (!(await available())) throw new Error('emotion-model: 모델 파일 없음');
     const uniq = [...new Set(sentences)];
     if (!uniq.length) return { map: new Map(), ms: 0 };
     const r = await call({ type: 'emotion/classify', texts: uniq });
     return { map: new Map(uniq.map((s, i) => [s, pick(r.probs[i], r.meta)])), ms: r.ms, loadMs: r.loadMs };
   }
 
-  const warm = () => call({ type: 'emotion/warm' }).catch(() => null);
+  const warm = () => available().then((ok) => ok && call({ type: 'emotion/warm' })).catch(() => null);
 
-  return { classify, warm, pick };
+  return { classify, warm, pick, available };
 })();
