@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · M6 퀘스트 설계 (2026-12-13 04:35)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff; --danger:#f04438;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.warn { background:rgba(240,68,56,.15); color:#fda29b; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>M6 퀘스트 — 기억에서 자라나는 퀘스트, 진행 판정, 중요 고정, 클리어 카드</h1>
+  <p class="meta">2026-12-13 04:35 · 이전 기록: 202612130357(M5밑줄회상설계) · 기준: requirement-v3.md · 브랜치: v3-quest · 화면: docs/mockups/quest-mockup.html</p>
+
+  <h2>1. 범위</h2>
+  <div class="card"><h3>FR-25, FR-26, FR-27, FR-28</h3>
+    <p>쌓인 기억(진행 중인 사건 + 얽힌 물품)에서 퀘스트가 생겨 이야기를 이끌고, 대화가 이어지며 조건이 체크되고, 클리어하면 그 물건이 거쳐 온 감정 여정을 보상으로 보여 준다. P0 흐름 '후보 → 확정 → 밑줄·사연 → 퀘스트 → 클리어'가 데모 모드에서 끝까지 이어진다.</p>
+    <p class="why">빠진 것: 패널이 숨겨질 만큼 좁은 창에서의 가장자리 배지(FR-27 일부)는 M8에서. 퀘스트 사용 기록 요약(FR-19)도 M8.</p></div>
+
+  <h2>2. 판단</h2>
+  <div class="card"><h3>D63. 퀘스트 상태와 개수 규칙 <span class="chip primary">FR-25</span></h3>
+    <p>상태: 제안 → 진행 → 클리어(카드를 닫으면 마무리). 제안에서 '나중에'를 고르면 아래 '나중에 볼 퀘스트' 목록으로 내려가 언제든 다시 수락한다. ×는 거절이며 같은 재료(이름 묶음)나 같은 제목으로는 다시 제안하지 않는다. 진행 중에는 '포기'할 수 있다. 동시에 열린(제안 + 진행) 퀘스트는 3개, 별표(중요)는 2개까지다. 수락하면 재료 사건이 '퀘스트 중', 포기하면 '진행 중'으로 돌아가고, 클리어하면 '해결됨'이 된다.</p>
+    <p class="why">요건(US-09)의 '수락·나중에·거절'을 그대로 따랐다. '나중에'를 개수에서 빼야 쌓아 둔 퀘스트 때문에 새 제안이 막히지 않는다.</p></div>
+
+  <div class="card"><h3>D64. 데모는 준비된 퀘스트를 재료가 모이면 1개씩 제안하고 낱말로 판정한다 <span class="chip primary">FR-25 · FR-26 · 데모 모드</span></h3>
+    <p>'장부의 주인을 밝혀라'(장부 + 외상 부인)와 '은장도의 주인을 찾아라'(은장도 + 사라진 여인)를 준비했다. 재료가 모두 확정돼 있고 사건이 해결되지 않았으면 제안한다. 확인 시점은 답변 추출 뒤, 후보 확정·직접 기억하기 뒤, 시연용 이야기를 불러온 직후다. 한 번에 1개만 제안해 패널이 갑자기 채워지지 않게 한다.</p>
+    <p>조건마다 '모두 나와야 할 낱말 + 하나 이상 나와야 할 낱말'을 두고, 수락한 다음 답변부터 답변 본문(화자 이름 포함)으로 판정한다. 퀘스트 판정은 바깥 페이지 저장소에서 하므로 데모 모드에서는 모델도 서비스 워커도 거치지 않는다.</p>
+    <p class="why">불러오기 직후 바로 퀘스트가 보여야 시연이 끊기지 않는다(요건 시연 시나리오 3). 조건 판정에 화자 이름을 넣은 것은 "김 진사가 외상을 인정한다"를 대사 블록(화자 김 진사)으로도 맞추기 위해서다.</p></div>
+
+  <div class="card"><h3>D65. Claude 모드는 추출과 같은 호출에서 제안·판정을 받는다 <span class="chip primary">FR-25 · FR-26 · 메시지당 1회</span></h3>
+    <p>요청에 '# 열린 퀘스트'(id, 상태, 제목, 재료, 번호 붙인 조건과 체크 여부)를 넣는다. 응답 스키마에 <code>quest_progress</code>(퀘스트 id + 새로 이루어진 조건 번호)와 <code>quest_offers</code>(제목·설명·조건 2~4개·재료 이름·시작 문장, 대부분 빈 배열)를 더했다. 제안은 1개만 받고, 재료 이름은 확정 기억과 맞는 것만 남긴다(없는 이름은 버림). 범위를 벗어난 조건 번호는 버린다.</p>
+    <p class="why">요건의 'LLM은 메시지당 1회'를 지키려고 따로 부르지 않는다. 지시문에 "말로만 계획하면 아니다"를 넣어 계획만 세운 답변에서 조건이 체크되지 않게 했다.</p></div>
+
+  <div class="card"><h3>D66. 손으로 바꾼 조건이 자동 판정보다 우선한다 <span class="chip primary">FR-26 · US-14</span></h3>
+    <p>조건 줄을 누르면 체크·해제되고 그 조건에 '손으로 바꿈' 표시가 남는다. 표시가 있는 조건은 데모 낱말 판정이나 Claude 판정이 바꾸지 않는다. 손으로 모두 체크해도 클리어된다.</p></div>
+
+  <div class="card"><h3>D67. 중요 퀘스트는 오른쪽 패널 맨 위에 고정, 문장 두 가지 <span class="chip primary">FR-27</span></h3>
+    <p>별표를 누르면 패널 본문 맨 위 고정 영역(스크롤해도 붙어 있음)에 항상 펼친 채로 놓인다. 조건 체크리스트·진행 막대·재료 칩·[포기]·[문장]이 보인다. 고정되지 않은 진행 퀘스트는 제목·진행 막대만 보이고 눌러 펼친다. 처음에는 [시작 문장 넣기](퀘스트 시작 행동)이고, 한 번 넣은 뒤에는 [상황 다시 알리기](목표 + 남은 일 + 재료 기억 2개의 회상 문장)로 바뀐다.</p>
+    <p class="why">요건은 수락할 때 시작 문장을 넣을 수 있게(선택) 했다. 수락과 동시에 입력창을 바꾸면 쓰던 글을 덮을 수 있어, 버튼을 눌렀을 때만 넣는다. 오른쪽 패널 이름은 퀘스트·새 기억·회상을 아우르는 "이야기 잇기"로 바꿨다(D54에서 미뤄 둔 결정).</p></div>
+
+  <div class="card"><h3>D68. 클리어 카드와 마무리 <span class="chip primary">FR-28 · US-11</span></h3>
+    <p>조건이 모두 채워지면 그 순간 재료 물품의 감정 여정에 마지막 단계(해결의 기쁨, 해결 장소)를 더하고, 화면 가운데 카드를 띄운다: 제목, "N턴에 시작된 이야기가 M턴에 끝났어요", 재료 물품의 감정 여정 최대 4단계(턴·감정·장소·그 턴의 사건 이름), 보상(물품 도감 · 장부). [도감에서 보기]로 닫으면 물품에 '이야기 완성'을 붙이고, 노선도에 해결 사건 역을 더한 뒤(데모: '김 진사의 자백', 관아) 도감의 그 카드로 이동해 강조한다. 닫지 않고 새로고침하면 카드가 다시 뜬다.</p>
+    <p class="why">처음에는 클리어 답변에 장부가 감정 없이 나와 여정이 2단계에 그쳤다(테스트로 발견). 보상이 "물건이 거쳐 온 감정 여정"이라 클리어 자체를 마지막 단계로 남기기로 했다. 같은 턴에 이미 등장 기록이 있으면 그 감정을 둔다.</p></div>
+
+  <div class="card"><h3>D69. 다시 그릴 때 카드가 깜빡이지 않게 <span class="chip">화면 품질</span></h3>
+    <p>퀘스트 카드는 처음 나타날 때만 미끄러져 들어온다. 패널은 저장할 때마다 다시 그려지므로, 애니메이션을 모든 카드에 걸면 답변마다 깜빡였다(스크린샷 검토로 발견).</p></div>
+
+  <h2>3. 검증</h2>
+  <table>
+    <tr><th>케이스</th><th>확인한 것</th></tr>
+    <tr><td>M6-01</td><td>불러오기 → '장부의 주인을 밝혀라' 제안, 재료 칩(장부 · 1턴, 외상 부인 · 9턴), 나중에·수락, 칩 → 도감 이동, 패널 이름 '이야기 잇기'</td></tr>
+    <tr><td>M6-02</td><td>수락 → 조건 3개·0%·시작 문장 넣기, 외상 부인 '퀘스트 중', 별표 → 맨 위 고정 영역</td></tr>
+    <tr><td>M6-03</td><td>데모 답변 2개로 조건 1 → 2·3 체크 → 클리어 카드(1턴→43턴, 두려움·분노·기쁨), 닫으면 장부 '이야기 완성'·도감 강조, 해결 역 '김 진사의 자백'(관아, 지금 위치), 외상 부인 해결됨</td></tr>
+    <tr><td>M6-04</td><td>손 체크·해제, 손으로 해제한 조건을 자동 판정이 덮어쓰지 않음, 손으로 모두 체크 → 클리어</td></tr>
+    <tr><td>M6-05</td><td>나중에 → 아래 목록, 거절 → 다시 제안 안 함, 다음 답변에 은장도 퀘스트 제안</td></tr>
+    <tr><td>M6-06</td><td>시작 문장 → 상황 다시 알리기(남은 일 + 재료 회상), 별표 2개</td></tr>
+    <tr><td>M6-07</td><td>Claude: 요청의 열린 퀘스트 구역·스키마, 제안(없는 재료 버림), 판정 2회로 클리어, 메시지당 1회 호출</td></tr>
+    <tr><td>M6-08</td><td>포기 → 재료 사건 진행 중 복구</td></tr>
+    <tr><td>M6-09</td><td>닫지 않은 클리어 카드가 새로고침 뒤 다시 뜸</td></tr>
+  </table>
+</main>
+</body>
+</html>

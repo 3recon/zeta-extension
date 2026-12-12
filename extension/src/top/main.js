@@ -86,7 +86,7 @@
     try {
       result = await chrome.runtime.sendMessage({
         type: MSG.EXTRACT_RUN,
-        payload: { text: ai.text, segments: ai.segments || [], userText: r.userText, memory: r.memory, place: r.place },
+        payload: { text: ai.text, segments: ai.segments || [], userText: r.userText, memory: r.memory, place: r.place, quests: r.quests },
       });
     } catch (e) {
       result = { ok: false, code: 'extension', error: '확장이 다시 로드됐어요. 페이지를 새로고침해 주세요.' };
@@ -97,6 +97,8 @@
     if (roomId !== room.id) return;
     show(applied.view);
     if (applied.merged && applied.merged.length) panel.pulse(applied.merged);
+    if (applied.offered) panel.toast('쌓인 기억에서 새 퀘스트가 생겼어요.');
+    else if (applied.cleared && applied.cleared.length) panel.toast('퀘스트의 조건이 모두 채워졌어요!');
     panel.setExtractState(result.ok
       ? { state: 'done', source: result.source, count: result.nodes.length, merged: (applied.merged || []).length }
       : { state: 'error', error: result.error, code: result.code });
@@ -202,6 +204,38 @@
     } else {
       panel.toast('입력창을 찾지 못했어요. 채팅 화면을 한 번 눌러 주세요.', 'error');
     }
+  });
+
+  // FR-25~FR-28 퀘스트
+  const insertText = async (text, ok) => {
+    let r;
+    try { r = await ZST.toFrame(MSG.RECALL_INSERT, { text }); } catch { r = null; }
+    if (r && r.ok) { panel.toast(ok); return true; }
+    panel.toast('입력창을 찾지 못했어요. 채팅 화면을 한 번 눌러 주세요.', 'error');
+    return false;
+  };
+  const questAct = (fn, okText) => async (...args) => {
+    const out = await act(fn)(...args);
+    if (!out) return out;
+    if (!out.ok && out.error) panel.toast(out.error, 'error');
+    else if (out.ok && okText) panel.toast(okText);
+    return out;
+  };
+  panel.on('onQuestAccept', questAct(store.acceptQuest, '퀘스트를 시작했어요. 별표를 누르면 맨 위에 고정돼요.'));
+  panel.on('onQuestLater', questAct(store.laterQuest));
+  panel.on('onQuestDecline', questAct(store.declineQuest));
+  panel.on('onQuestAbandon', questAct(store.abandonQuest));
+  panel.on('onQuestStar', questAct(store.starQuest));
+  panel.on('onCondToggle', questAct(store.toggleCond));
+  panel.on('onQuestText', async (id, kind) => {
+    const text = panel.questText(id, kind);
+    if (!text) return;
+    const ok = await insertText(text, kind === 'start' ? '퀘스트 시작 문장을 넣었어요. 이어서 보내 보세요.' : '퀘스트 상황을 입력창에 넣었어요.');
+    if (ok && kind === 'start') await act(store.markQuestStart)(id);
+  });
+  panel.on('onClearClose', async (id) => {
+    const out = await act(store.finishQuest)(id);
+    if (out && out.ok) panel.reveal(out.itemId || out.eventId);
   });
 
   room.onChange(async (id) => {

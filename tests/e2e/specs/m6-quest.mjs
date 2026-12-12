@@ -1,0 +1,311 @@
+// M6 퀘스트: FR-25 제안, FR-26 진행 판정(데모 낱말·Claude 같은 호출, 손으로 바꾼 값 우선), FR-27 중요 고정·상황 다시 알리기,
+// FR-28 클리어 카드(감정 여정, 이야기 완성, 해결 역)
+import {
+  ROOMS, URLS, waitFor, waitConnected, shot, assert,
+  chatFrame, readRoom, sendViaUI, apiMock, claudeReply, setSettings, suggestState, memoryState, clickPanel,
+} from '../harness.mjs';
+
+const CLAUDE = { mode: 'claude', apiKey: 'sk-ant-test-0000', model: 'claude-opus-5-5', consent: true, consentAt: '2026-12-11T00:00:00Z' };
+const LEDGER = '장부의 주인을 밝혀라';
+
+async function open(page, roomId = ROOMS.A) {
+  await page.goto(URLS.room(roomId));
+  await waitConnected(page, roomId);
+  await waitFor(async () => ({ ok: !!(await chatFrame(page)?.$('[data-key^="message-MESSAGE-"]')) }), { label: '모의 대화 렌더' });
+}
+
+async function seed(page) {
+  await waitFor(async () => ({ ok: !!(await memoryState(page))?.seedButton }), { label: '불러오기 버튼' });
+  await clickPanel(page, '[data-role="seed"]');
+  await waitFor(async () => ({ ok: (await memoryState(page)).stations.length === 6 }), { label: '시연용 사건 6개' });
+}
+
+// 보내고 그 답변의 추출·판정이 끝날 때까지 기다린다
+async function say(page, ctx, text, roomId = ROOMS.A) {
+  const before = (await readRoom(ctx, roomId)).messages.filter((m) => m.role === 'ai').length;
+  await sendViaUI(page, text);
+  return (await waitFor(async () => {
+    const r = await readRoom(ctx, roomId);
+    const ais = r.messages.filter((m) => m.role === 'ai');
+    const s = await suggestState(page);
+    return { ok: ais.length === before + 1 && ais[ais.length - 1].extract && s.extractState !== 'running', value: r };
+  }, { label: `추출 완료(${text.slice(0, 12)})`, timeout: 12000 })).value;
+}
+
+// 오른쪽 패널의 퀘스트 상태
+const questState = (page) => page.evaluate(() => {
+  const r = document.getElementById('zst-root').shadowRoot;
+  const card = (a) => ({
+    id: a.dataset.questId,
+    status: a.dataset.status,
+    k: a.querySelector('.q-k')?.textContent,
+    title: a.querySelector('.q-title')?.textContent,
+    desc: a.querySelector('.q-desc')?.textContent ?? null,
+    chips: [...a.querySelectorAll('.from button')].map((b) => b.textContent),
+    conds: [...a.querySelectorAll('.conds li')].map((li) => ({ text: li.querySelector('.cond-text').textContent, done: li.getAttribute('aria-checked') === 'true', manual: li.dataset.manual === '1' })),
+    bar: a.querySelector('.bar i')?.style.width,
+    count: a.querySelector('.q-count')?.textContent ?? null,
+    starred: a.querySelector('.star')?.getAttribute('aria-pressed') ?? null,
+    buttons: [...a.querySelectorAll('.acts button')].map((b) => b.textContent),
+  });
+  const clear = r.querySelector('[data-role="clear"]');
+  return {
+    title: r.querySelector('[data-side="right"] .title').textContent,
+    count: r.querySelector('[data-role="count"]').textContent,
+    pinned: [...r.querySelectorAll('[data-role="quests-pinned"] .quest')].map(card),
+    cards: [...r.querySelectorAll('[data-role="quests"] .quest')].map(card),
+    later: [...r.querySelectorAll('.later')].map((li) => li.querySelector('.later-title').textContent),
+    secs: [...r.querySelectorAll('[data-role="quests"] .sec')].map((x) => x.textContent),
+    toast: r.querySelector('[data-role="toast"]').textContent,
+    clear: clear.hidden ? null : {
+      title: clear.querySelector('h2')?.textContent,
+      sub: clear.querySelector('.sub')?.textContent,
+      steps: [...clear.querySelectorAll('.jstep')].map((j) => `${j.querySelector('.d').textContent}:${j.querySelector('b').textContent}:${j.querySelector('span').textContent}`),
+      reward: clear.querySelector('.reward')?.textContent ?? null,
+      button: clear.querySelector('[data-act="clear-close"]')?.textContent,
+    },
+  };
+});
+
+const waitQuest = async (page, pred, label) => (await waitFor(async () => {
+  const q = await questState(page);
+  return { ok: pred(q), value: q };
+}, { label })).value;
+
+const inputValue = (page) => chatFrame(page).evaluate(() => document.querySelector('textarea[name="message"]').value);
+const cardOf = (q, id) => [...q.pinned, ...q.cards].find((c) => c.id === id) || { conds: [], buttons: [] };
+const qsel = (id, inner = '') => `.quest[data-quest-id="${id}"] ${inner}`.trim();
+
+// 불러오기 → 장부 퀘스트 수락까지
+async function acceptLedger(page) {
+  await seed(page);
+  const q = await waitQuest(page, (x) => x.cards.some((c) => c.title === LEDGER), '장부 퀘스트 제안');
+  const id = q.cards.find((c) => c.title === LEDGER).id;
+  await clickPanel(page, qsel(id, '[data-act="accept"]'));
+  await waitQuest(page, (x) => x.cards.some((c) => c.id === id && c.status === 'active'), '수락');
+  return id;
+}
+
+export default [
+  {
+    id: 'M6-01', ref: 'FR-25', name: '쌓인 기억(장부 + 외상 부인)에서 퀘스트가 제안되고, 재료 기억 칩과 수락·나중에가 보인다',
+    async run({ page }) {
+      await open(page);
+      const empty = await questState(page);
+      assert(empty.title === '이야기 잇기' && !empty.cards.length, '오른쪽 패널 이름·빈 상태 이상', empty);
+      await seed(page);
+      const q = await waitQuest(page, (x) => x.cards.length === 1, '제안 카드');
+      const c = q.cards[0];
+      assert(c.status === 'offered' && c.title === LEDGER && c.k.includes('내 이야기에서 생긴 퀘스트'), '제안 카드 이상', c);
+      assert(c.chips.join() === '장부 · 1턴,외상 부인 · 9턴', '재료 칩 이상', c.chips);
+      assert(c.buttons.join() === '나중에,수락', '버튼 이상', c.buttons);
+      assert(q.secs.includes('새 퀘스트') && q.count === '1', '구역 제목·개수 이상', q);
+      await clickPanel(page, qsel(c.id, '.from button'));
+      const m = await memoryState(page);
+      assert(m.tab === 'items', '재료 칩으로 도감 이동 안 됨', m.tab);
+      await page.waitForTimeout(500);
+      await shot(page, 'M6-01-offer');
+      return { title: c.title, chips: c.chips };
+    },
+  },
+  {
+    id: 'M6-02', ref: 'FR-25·FR-27', name: '수락하면 진행 카드(조건·진행 막대)가 되고 재료 사건이 퀘스트 중이 된다. 별표를 누르면 맨 위에 고정된다',
+    async run({ page, ctx }) {
+      await open(page);
+      const id = await acceptLedger(page);
+      let q = await questState(page);
+      const c = q.cards.find((x) => x.id === id);
+      assert(c.conds.length === 3 && c.conds.every((x) => !x.done) && c.bar === '0%' && c.count === '0/3', '진행 카드 이상', c);
+      assert(c.buttons.join() === '포기,시작 문장 넣기', '진행 카드 버튼 이상', c.buttons);
+      assert(q.toast.includes('퀘스트를 시작했어요'), '수락 알림 없음', q.toast);
+      const m = await memoryState(page);
+      assert(m.stations.find((s) => s.name === '외상 부인').state === '퀘스트 중', '재료 사건 상태가 퀘스트 중이 아님', m.stations);
+      await clickPanel(page, qsel(id, '[data-act="star"]'));
+      q = await waitQuest(page, (x) => x.pinned.length === 1, '고정');
+      assert(q.pinned[0].id === id && q.pinned[0].k.includes('중요 퀘스트') && q.pinned[0].conds.length === 3 && !q.cards.length, '고정 영역 이상', q);
+      const top = await page.evaluate(() => {
+        const r = document.getElementById('zst-root').shadowRoot;
+        const body = r.querySelector('[data-side="right"] .body');
+        return body.firstElementChild.dataset.role;
+      });
+      assert(top === 'quests-pinned', '고정 영역이 맨 위가 아님', top);
+      const room = await readRoom(ctx, ROOMS.A);
+      assert(room.quests[0].starred && room.quests[0].status === 'active', '저장 이상', room.quests[0]);
+      await page.waitForTimeout(500);
+      await shot(page, 'M6-02-pinned');
+      return { pinned: q.pinned[0].title };
+    },
+  },
+  {
+    id: 'M6-03', ref: 'FR-26·FR-28', name: '데모: 대화가 이어지며 조건이 하나씩 체크되고, 모두 채워지면 클리어 카드(감정 여정)가 뜬다. 닫으면 이야기 완성·해결 역',
+    async run({ page, ctx }) {
+      await open(page);
+      const id = await acceptLedger(page);
+      await say(page, ctx, '!사또가 장부를 받아 들고 한참을 들여다본다.');
+      let q = await waitQuest(page, (x) => cardOf(x, id).count === '1/3', '조건 1 체크');
+      assert(cardOf(q, id).conds[0].done && !cardOf(q, id).conds[1].done && cardOf(q, id).bar === '33%', '조건 1 판정 이상', cardOf(q, id));
+      await say(page, ctx, '!서찰과 장부의 글씨가 나란히 놓이자, 획 하나까지 똑같다.|김 진사:…제, 제가 썼습니다. 쌀 열 섬, 갚지 못한 것이 맞습니다.');
+      q = await waitQuest(page, (x) => !!x.clear, '클리어 카드');
+      assert(q.clear.title === LEDGER, '클리어 제목 이상', q.clear);
+      assert(q.clear.sub === '1턴에 시작된 이야기가 43턴에 끝났어요', '시작~끝 턴 이상', q.clear.sub);
+      assert(q.clear.steps[0].startsWith('1:두려움:주막') && q.clear.steps[1].startsWith('34:분노:관아'), '감정 여정 이상', q.clear.steps);
+      assert(q.clear.steps.length >= 3 && q.clear.steps.length <= 4, '여정 단계 수 이상(최대 4)', q.clear.steps);
+      assert(q.clear.reward.includes('물품 도감 · 장부') && q.clear.button === '도감에서 보기', '보상 표시 이상', q.clear);
+      assert(!cardOf(q, id).id, '클리어한 퀘스트가 진행 목록에 남음', q);
+      await page.waitForTimeout(700); // 카드가 떠오르는 애니메이션
+      await shot(page, 'M6-03-clear');
+      await clickPanel(page, '[data-act="clear-close"]');
+      const m = await waitFor(async () => {
+        const s = await memoryState(page);
+        return { ok: s.tab === 'items' && s.items.find((x) => x.name === '장부').complete, value: s };
+      }, { label: '이야기 완성' });
+      assert(m.value.items.find((x) => x.name === '장부').flash, '장부 카드 강조 없음');
+      await clickPanel(page, '.tab[data-tab="events"]');
+      const ev = await memoryState(page);
+      const last = ev.stations[ev.stations.length - 1];
+      assert(last.name === '김 진사의 자백' && last.state === '해결됨' && last.place === '관아' && last.cur, '해결 역 이상', last);
+      assert(ev.stations.find((s) => s.name === '외상 부인').state === '해결됨', '재료 사건이 해결됨이 아님');
+      const room = await readRoom(ctx, ROOMS.A);
+      const quest = room.quests.find((x) => x.id === id);
+      assert(quest.status === 'cleared' && quest.finished && quest.clearedTurn === 43, '저장 이상', quest);
+      assert((await questState(page)).clear === null, '닫은 뒤에도 카드가 남음');
+      await shot(page, 'M6-03-after');
+      return { steps: q.clear.steps, station: last.name };
+    },
+  },
+  {
+    id: 'M6-04', ref: 'FR-26·US-14', name: '조건을 손으로 체크·해제할 수 있고, 손으로 바꾼 값은 자동 판정이 덮어쓰지 않는다',
+    async run({ page, ctx }) {
+      await open(page);
+      const id = await acceptLedger(page);
+      await clickPanel(page, qsel(id, '.conds li[data-cond="0"]'));
+      let q = await waitQuest(page, (x) => cardOf(x, id).conds[0].done, '손 체크');
+      assert(cardOf(q, id).conds[0].manual && cardOf(q, id).count === '1/3', '손 체크 표시 이상', cardOf(q, id));
+      await clickPanel(page, qsel(id, '.conds li[data-cond="0"]'));
+      q = await waitQuest(page, (x) => !cardOf(x, id).conds[0].done, '손 해제');
+      await say(page, ctx, '!사또가 장부를 펼쳐 한참을 살핀다.');
+      q = await questState(page);
+      assert(!cardOf(q, id).conds[0].done, '손으로 해제한 조건을 자동 판정이 덮어씀', cardOf(q, id));
+      // 손으로 모두 체크하면 클리어
+      for (const i of [0, 1, 2]) await clickPanel(page, qsel(id, `.conds li[data-cond="${i}"]`));
+      q = await waitQuest(page, (x) => !!x.clear, '손 체크로 클리어');
+      return { clear: q.clear.title };
+    },
+  },
+  {
+    id: 'M6-05', ref: 'FR-25', name: '나중에는 아래 목록으로 내려가 다시 수락할 수 있고, 거절한 퀘스트는 다시 제안하지 않는다. 재료가 모이면 다음 퀘스트가 제안된다',
+    async run({ page, ctx }) {
+      await open(page);
+      await seed(page);
+      let q = await waitQuest(page, (x) => x.cards.length === 1, '제안');
+      const id = q.cards[0].id;
+      await clickPanel(page, qsel(id, '[data-act="later"]'));
+      q = await waitQuest(page, (x) => x.later.length === 1 && !x.cards.length, '나중에');
+      assert(q.later[0] === LEDGER && q.secs.includes('나중에 볼 퀘스트'), '나중에 목록 이상', q);
+      await clickPanel(page, `.later[data-quest-id="${id}"] [data-act="decline"]`);
+      q = await waitQuest(page, (x) => !x.later.length, '거절');
+      const r = await say(page, ctx, '!저잣거리는 오늘도 붐빈다. 은장도 이야기를 하는 사람은 없다.');
+      q = await questState(page);
+      assert(!q.cards.some((c) => c.title === LEDGER), '거절한 퀘스트가 다시 제안됨', q.cards);
+      assert(q.cards.some((c) => c.title === '은장도의 주인을 찾아라' && c.status === 'offered'), '다음 퀘스트(은장도) 제안 없음', q.cards);
+      assert(r.quests.find((x) => x.title === LEDGER).status === 'declined', '거절 저장 이상');
+      return { offers: q.cards.map((c) => c.title) };
+    },
+  },
+  {
+    id: 'M6-06', ref: 'FR-27·FR-25', name: '시작 문장 넣기 → 상황 다시 알리기(목표·남은 일·재료 회상)가 입력창에 들어가고, 중요 퀘스트는 2개까지',
+    async run({ page, ctx }) {
+      await open(page);
+      const id = await acceptLedger(page);
+      await clickPanel(page, qsel(id, '[data-act="start"]'));
+      const v1 = await inputValue(page);
+      assert(v1 === '(퀘스트: 장부의 주인을 밝혀라) 김 진사를 불러 장부의 글씨와 그의 서찰을 나란히 대조해 보자고 청한다 ', '시작 문장 이상', v1);
+      let q = await waitQuest(page, (x) => x.cards[0].buttons.includes('상황 다시 알리기'), '버튼 바뀜');
+      await chatFrame(page).fill('textarea[name="message"]', '');
+      await clickPanel(page, qsel(id, '[data-act="situation"]'));
+      const v2 = await inputValue(page);
+      assert(v2.startsWith('(퀘스트: 장부의 주인을 밝혀라) 남은 일: 사또가 장부를 다시 확인한다, 김 진사의 필체와 장부를 대조한다, 김 진사가 외상을 인정한다.'), '상황 문장 머리 이상', v2);
+      assert(v2.includes("(회상: 1턴, 주막) '이, 이건 아무것도 아니에요' — 주모가 두려워하며 감추던 장부.") && v2.includes('(회상: 9턴, 주막'), '재료 회상 없음', v2);
+      // 두 번째 퀘스트(은장도)를 받아 별표 2개, 그 이상은 막힌다
+      await clickPanel(page, qsel(id, '[data-act="star"]'));
+      await say(page, ctx, '!은장도 이야기가 저잣거리에 돈다.');
+      q = await waitQuest(page, (x) => x.cards.some((c) => c.status === 'offered'), '은장도 제안');
+      const knife = q.cards.find((c) => c.status === 'offered').id;
+      await clickPanel(page, qsel(knife, '[data-act="accept"]'));
+      await waitQuest(page, (x) => x.cards.some((c) => c.id === knife && c.status === 'active'), '은장도 수락');
+      await clickPanel(page, qsel(knife, '[data-act="star"]'));
+      q = await waitQuest(page, (x) => x.pinned.length === 2, '고정 2개');
+      const room = await readRoom(ctx, ROOMS.A);
+      assert(room.quests.filter((x) => x.starred).length === 2, '별표 저장 이상');
+      return { start: v1.trim(), pinned: q.pinned.map((p) => p.title) };
+    },
+  },
+  {
+    id: 'M6-07', ref: 'FR-25·FR-26', name: 'Claude 모드: 같은 호출에서 퀘스트를 제안·판정하고, 열린 퀘스트를 요청에 넣는다',
+    async run({ page, ctx }) {
+      await setSettings(ctx, CLAUDE);
+      const book = { kind: 'item', name: '장부', aliases: [], summary: '외상 장부', place: '주막', people: [], state: 'open', links: ['외상 부인'], quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '주모', emotion: 'fear', intensity: 3, reinject: '주모가 두려워하며 감추던 장부' };
+      let n = 0, qid = null;
+      apiMock.handler = (call) => {
+        n++;
+        const base = { emotions: [{ speaker: '서술', emotion: 'anticipation', intensity: 2 }], nodes: [book], quest_progress: [], quest_offers: [] };
+        if (n === 1) return claudeReply(base);
+        if (n === 2) return claudeReply({ ...base, quest_offers: [{ title: '장부의 비밀', desc: '장부에 적힌 외상이 누구의 것인지 밝혀요.', conds: ['장부를 사또에게 보인다', '김 진사가 자백한다'], materials: ['장부', '없는 기억'], start: '장부를 들고 관아로 간다' }] });
+        qid = (call.body.messages[0].content.match(/id: (q-[0-9a-z]+)/) || [])[1] || qid;
+        if (n === 3) return claudeReply({ ...base, quest_progress: [{ quest_id: qid, done: [1] }] });
+        return claudeReply({ ...base, quest_progress: [{ quest_id: qid, done: [2, 9] }] });
+      };
+      await open(page);
+      await say(page, ctx, '장부를 본다');
+      const cand = (await suggestState(page)).items.find((x) => x.name === '장부');
+      await clickPanel(page, `.cand[data-node-id="${cand.id}"]`);
+      await say(page, ctx, '!장부를 다시 펼친다.');
+      let q = await waitQuest(page, (x) => x.cards.length === 1, 'Claude 제안');
+      assert(q.cards[0].title === '장부의 비밀' && q.cards[0].chips.join() === '장부 · 1턴', '제안·재료 이상(없는 기억은 빠져야 함)', q.cards[0]);
+      const posts = () => apiMock.calls.filter((c) => c.path === '/v1/messages' && c.method === 'POST');
+      assert(posts()[1].body.messages[0].content.includes('# 열린 퀘스트\n(없음)'), '열린 퀘스트 구역 없음');
+      const schema = posts()[1].body.output_config.format.schema;
+      assert(schema.required.includes('quest_offers') && schema.required.includes('quest_progress'), '스키마에 퀘스트 없음', schema.required);
+      await clickPanel(page, qsel(q.cards[0].id, '[data-act="accept"]'));
+      await waitQuest(page, (x) => x.cards[0].status === 'active', '수락');
+      await say(page, ctx, '!사또에게 장부를 보인다.');
+      const content = posts()[2].body.messages[0].content;
+      assert(/- id: q-[0-9a-z]+ · 진행 중 · "장부의 비밀" \(재료: 장부\)\n  1\. \[ \] 장부를 사또에게 보인다\n  2\. \[ \] 김 진사가 자백한다/.test(content), '열린 퀘스트 요청 형식 이상', content);
+      q = await waitQuest(page, (x) => x.cards[0].count === '1/2', '조건 1');
+      await say(page, ctx, '!김 진사가 자백한다.');
+      q = await waitQuest(page, (x) => !!x.clear, '클리어');
+      assert(posts().length === 4, '메시지당 1회 호출이 아님', posts().length);
+      return { calls: posts().length, clear: q.clear.title };
+    },
+  },
+  {
+    id: 'M6-08', ref: 'FR-25', name: '포기하면 재료 사건이 진행 중으로 돌아가고 퀘스트가 사라진다',
+    async run({ page, ctx }) {
+      await open(page);
+      const id = await acceptLedger(page);
+      await clickPanel(page, qsel(id, '[data-act="abandon"]'));
+      const q = await waitQuest(page, (x) => !x.cards.length, '포기');
+      const m = await memoryState(page);
+      assert(m.stations.find((s) => s.name === '외상 부인').state === '진행 중', '재료 사건 상태 복구 안 됨');
+      assert((await readRoom(ctx, ROOMS.A)).quests[0].status === 'abandoned', '저장 이상');
+      return { left: q.cards.length };
+    },
+  },
+  {
+    id: 'M6-09', ref: 'FR-28', name: '닫지 않은 클리어 카드는 새로고침해도 다시 뜬다',
+    async run({ page, ctx }) {
+      await open(page);
+      const id = await acceptLedger(page);
+      for (const i of [0, 1, 2]) await clickPanel(page, qsel(id, `.conds li[data-cond="${i}"]`));
+      await waitQuest(page, (x) => !!x.clear, '클리어');
+      await page.reload();
+      await waitConnected(page, ROOMS.A);
+      const q = await waitQuest(page, (x) => !!x.clear, '새로고침 뒤 클리어 카드');
+      assert(q.clear.title === LEDGER, '다시 뜬 카드 이상', q.clear);
+      await clickPanel(page, '[data-act="clear-close"]');
+      await waitQuest(page, (x) => !x.clear, '닫힘');
+      const room = await readRoom(ctx, ROOMS.A);
+      return { finished: room.quests[0].finished };
+    },
+  },
+];

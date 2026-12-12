@@ -12,7 +12,7 @@ ZST.store = (() => {
   const keyOf = (roomId) => `zst:room:${roomId}`;
   let chain = Promise.resolve(); // 저장을 한 줄로 세워 동시 쓰기 충돌을 막는다
 
-  const empty = (roomId) => ({ v: VERSION, roomId, turns: 0, messages: [], nodes: [], updatedAt: null });
+  const empty = (roomId) => ({ v: VERSION, roomId, turns: 0, messages: [], nodes: [], quests: [], updatedAt: null });
   const now = () => new Date().toISOString();
   const uniq = (arr) => {
     const seen = new Set();
@@ -50,6 +50,7 @@ ZST.store = (() => {
   };
 
   const migrate = (room) => {
+    if (!Array.isArray(room.quests)) room.quests = [];
     if (room.v === VERSION) return room;
     room.nodes = (room.nodes || []).map(migrateNode).filter(Boolean);
     room.v = VERSION;
@@ -126,6 +127,35 @@ ZST.store = (() => {
     .filter((n) => n.status !== 'dismissed')
     .sort((a, b) => a.lastTurn - b.lastTurn)
     .map((n) => ({ kind: n.kind, name: n.name, aliases: n.aliases, state: n.state, place: n.place, summary: n.summary }));
+
+  // 추출기에 줄 '열린 퀘스트' (FR-25·FR-26, Claude 모드)
+  const questsOf = (room) => room.quests.filter(ZST.quests.isOpen).map((q) => ({
+    id: q.id, title: q.title, status: q.status, materials: q.materialNames,
+    conds: q.conds.map((c) => ({ text: c.text, done: c.done })),
+  }));
+
+  // 판정용 답변 본문: 화자 이름까지 넣는다('김 진사' 조건 등)
+  const judgeText = (msg) => (msg.segments && msg.segments.length
+    ? msg.segments.map((x) => (x.speaker ? `${x.speaker}: ${x.text}` : x.text)).join('\n')
+    : msg.text);
+
+  // 퀘스트 클리어 (FR-28): 재료 물품의 감정 여정에 마지막 단계(해결의 기쁨)를 더한다. 같은 턴에 이미 등장했으면 그 기록을 둔다.
+  const onCleared = (room, ids) => (ids || []).forEach((qid) => {
+    const q = room.quests.find((x) => x.id === qid);
+    if (!q) return;
+    const place = (q.resolve && q.resolve.place) || placeOf(room);
+    room.nodes.filter((n) => q.materials.includes(n.id) && n.kind === 'item').forEach((n) => {
+      if (n.appearances.some((a) => a.turn === q.clearedTurn)) return;
+      n.appearances.push(appearanceOf({
+        turn: q.clearedTurn, place, quote: (q.resolve && q.resolve.name) || q.title, sourceId: `quest-${q.id}`,
+        emotion: { speaker: ZST.NARRATOR, emotion: 'joy', intensity: 2 },
+      }));
+      refresh(n);
+    });
+  });
+
+  // 데모 퀘스트 제안: Claude 모드에서는 추출 응답이 제안한다
+  const demoOffer = (room) => (room.lastSource === 'claude' ? null : ZST.quests.demoOffer(room));
 
   // ── 저장 ──────────────────────────────────────────────
   async function getRoom(roomId) {
@@ -209,6 +239,7 @@ ZST.store = (() => {
       userText: userRec ? userRec.text : (user && user.text) || '',
       memory: memoryOf(room),
       place: placeOf(room),
+      quests: questsOf(room),
       view: view(room),
     };
   }
@@ -224,7 +255,9 @@ ZST.store = (() => {
       ? { status: 'done', source: result.source, model: result.model || null, at: now() }
       : { status: 'error', code: result.code, error: result.error, at: now() };
     const merged = [];
+    let cleared = [], offered = null;
     if (result.ok) {
+      room.lastSource = result.source;
       msg.emotions = result.emotions;
       result.nodes.forEach((v) => {
         const app = appearanceOf({ turn: msg.turn, emotion: v.emotion, place: v.place, quote: v.quote, sourceId: msg.id, sourceHash: msg.hash });
@@ -238,9 +271,16 @@ ZST.store = (() => {
         if (ex.status === 'expired' || ex.status === 'suggested') { ex.status = 'suggested'; ex.suggestedTurn = msg.turn; }
         if (ex.status === 'confirmed') merged.push(ex.id);
       });
+      // FR-26 진행 판정 → FR-25 제안 (같은 답변에서 제안된 퀘스트는 다음 답변부터 판정)
+      const qs = result.quests || {};
+      cleared = ZST.quests.judge(room, { text: judgeText(msg), turn: msg.turn, progress: result.source === 'claude' ? qs.progress || [] : null });
+      onCleared(room, cleared);
+      offered = result.source === 'claude'
+        ? (qs.offers || []).map((o) => ZST.quests.offer(room, o, 'claude')).find(Boolean) || null
+        : demoOffer(room);
     }
     await save(room);
-    return { applied: true, merged, view: view(room) };
+    return { applied: true, merged, cleared, offered: offered && offered.id, view: view(room) };
   }
 
   const setExtraction = (roomId, ref, result) => serial(() => applyExtraction(roomId, ref, result));
@@ -251,7 +291,7 @@ ZST.store = (() => {
     const n = room.nodes.find((x) => x.id === id);
     if (n && n.status !== 'confirmed') {
       n.status = status;
-      if (status === 'confirmed') n.confirmedAt = now();
+      if (status === 'confirmed') { n.confirmedAt = now(); demoOffer(room); }
       if (status === 'dismissed') n.dismissedAt = now();
       await save(room);
     }
@@ -289,6 +329,7 @@ ZST.store = (() => {
       n = newNode(roomId, draft, app, { status: 'confirmed', confirmedAt: now(), source: 'manual', manual: true });
       room.nodes.push(n);
     }
+    demoOffer(room);
     await save(room);
     return { id: n.id, view: view(room) };
   });
@@ -308,8 +349,55 @@ ZST.store = (() => {
     S.events.forEach((e) => add({ kind: 'event', ...e }, [appearanceOf({ ...e, sourceId: `seed-${e.turn}` })]));
     S.items.forEach((it) => add({ kind: 'item', ...it, emotion: it.appearances[0].emotion }, it.appearances.map((a) => appearanceOf({ ...a, sourceId: `seed-${a.turn}` }))));
     room.turns = Math.max(room.turns, S.turn);
+    ZST.quests.demoOffer(room); // 쌓인 기억(장부 + 외상 부인)에서 첫 퀘스트가 생긴다
     await save(room);
     return { ok: true, view: view(room) };
+  });
+
+  // ── 퀘스트 동작 (FR-25~FR-28) ─────────────────────────
+  const questAct = (action) => (roomId, id, arg) => serial(async () => {
+    const room = await getRoom(roomId);
+    const r = ZST.quests[action](room, id, arg);
+    if (r.cleared) onCleared(room, [id]);
+    if (r.ok) await save(room);
+    return { ...r, view: view(room) };
+  });
+  const acceptQuest = questAct('accept');
+  const laterQuest = questAct('later');
+  const declineQuest = questAct('decline');
+  const abandonQuest = questAct('abandon');
+  const starQuest = questAct('star');
+  const toggleCond = questAct('toggle');
+  const markQuestStart = questAct('markStart');
+
+  // 클리어 카드를 닫으면: 재료 물품에 '이야기 완성', 노선도에 해결 사건 역을 더한다
+  const finishQuest = (roomId, id) => serial(async () => {
+    const room = await getRoom(roomId);
+    const q = room.quests.find((x) => x.id === id);
+    if (!q || q.status !== 'cleared' || q.finished) return { ok: false, view: view(room) };
+    q.finished = true;
+    const card = ZST.quests.clearCard(room, q);
+    room.nodes.filter((n) => q.materials.includes(n.id) && n.kind === 'item').forEach((n) => { n.complete = true; n.completedTurn = q.clearedTurn; });
+    const r = q.resolve || {};
+    const name = r.name || q.title;
+    let ev = findNode(room, name);
+    if (ev && ev.kind === 'event' && ev.status !== 'dismissed') {
+      ev.status = 'confirmed';
+      ev.confirmedAt = ev.confirmedAt || now();
+      ev.state = 'resolved';
+      ev.links = uniq([...ev.links, ...q.materialNames]);
+    } else {
+      const v = {
+        kind: 'event', name, summary: r.summary || `${q.title} — 퀘스트를 끝냈다`, place: r.place || placeOf(room), people: [],
+        state: 'resolved', links: q.materialNames, quote: '', reinject: r.summary || q.title,
+        emotion: { speaker: ZST.NARRATOR, emotion: 'joy', intensity: 2 },
+      };
+      ev = newNode(roomId, v, appearanceOf({ turn: q.clearedTurn, emotion: v.emotion, place: v.place, sourceId: `quest-${q.id}` }), { status: 'confirmed', confirmedAt: now(), source: 'quest' });
+      room.nodes.push(ev);
+    }
+    q.resolvedNodeId = ev.id;
+    await save(room);
+    return { ok: true, itemId: card.item && card.item.id, eventId: ev.id, view: view(room) };
   });
 
   // ── 화면용 ────────────────────────────────────────────
@@ -327,6 +415,22 @@ ZST.store = (() => {
         .sort((a, b) => b.suggestedTurn - a.suggestedTurn || b.emotion.intensity - a.emotion.intensity),
       events: confirmed.filter((n) => n.kind === 'event').sort(byTurn),
       items: confirmed.filter((n) => n.kind === 'item').sort(byTurn),
+      quests: questView(room),
+    };
+  }
+
+  // 오른쪽 패널의 퀘스트: 고정(중요) → 제안 → 진행 → 나중에. 닫지 않은 클리어는 카드로 다시 띄운다.
+  function questView(room) {
+    const qs = room.quests;
+    const byOffer = (a, b) => b.offeredTurn - a.offeredTurn;
+    const pending = qs.find((q) => q.status === 'cleared' && !q.finished);
+    return {
+      pinned: qs.filter((q) => q.status === 'active' && q.starred),
+      offers: qs.filter((q) => q.status === 'offered').sort(byOffer),
+      active: qs.filter((q) => q.status === 'active' && !q.starred),
+      later: qs.filter((q) => q.status === 'later').sort(byOffer),
+      clearCard: pending ? ZST.quests.clearCard(room, pending) : null,
+      cleared: qs.filter((q) => q.status === 'cleared').length,
     };
   }
 
@@ -339,10 +443,11 @@ ZST.store = (() => {
 
   async function context(roomId) {
     const room = await getRoom(roomId);
-    return { memory: memoryOf(room), place: placeOf(room) };
+    return { memory: memoryOf(room), place: placeOf(room), quests: questsOf(room) };
   }
 
   return {
-    getRoom, addExchange, setExtraction, confirm, dismiss, noteRecall, addManual, seedDemo, roomView, aiCount, context, keyOf, EXPIRE_TURNS,
+    getRoom, addExchange, setExtraction, confirm, dismiss, noteRecall, addManual,
+    acceptQuest, laterQuest, declineQuest, abandonQuest, starQuest, toggleCond, markQuestStart, finishQuest, seedDemo, roomView, aiCount, context, keyOf, EXPIRE_TURNS,
   };
 })();

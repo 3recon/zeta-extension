@@ -8,7 +8,7 @@ ZST.llm = (() => {
   const FALLBACK_MODELS = ['claude-opus-5-5', 'claude-sonnet-5-5'];
 
   const SYSTEM = `당신은 장편 롤플레잉 채팅의 "스토리 타임라인" 기록 담당이다.
-AI 캐릭터의 답변 1개를 읽고 두 가지를 JSON으로 돌려준다.
+AI 캐릭터의 답변 1개를 읽고 네 가지를 JSON으로 돌려준다.
 
 1. emotions: 답변에 등장한 화자마다 감정 태그 하나씩.
    - speaker: 대사의 화자 이름. 서술(지문)은 "서술".
@@ -34,7 +34,18 @@ AI 캐릭터의 답변 1개를 읽고 두 가지를 JSON으로 돌려준다.
      - quote: 답변 원문에서 이 기억이 나온 문장 하나를 글자 그대로 복사한다. 물품은 그 물건을 둘러싼 대사가 있으면 그 대사. 고치거나 줄이지 않는다.
      - speaker, emotion, intensity: 이 장면에서 그 기억을 대하는 화자와 그때의 감정.
      - reinject: 나중에 대화에 다시 넣을 짧은 구절. 당시 감정이 드러나게 쓴다. 예: "주모가 두려워하며 감추던 장부", "사또가 격분해 장부를 내던졌던 일".
-감정이 강한 장면(intensity 3)의 기억을 먼저 둔다.`;
+감정이 강한 장면(intensity 3)의 기억을 먼저 둔다.
+
+3. quest_progress: "열린 퀘스트" 중 진행 중인 것마다, 이 답변에서 새로 이루어진 조건의 번호(1부터). 이루어진 것이 없으면 그 퀘스트는 빼거나 done을 []로 둔다.
+   - quest_id: 목록에 적힌 id를 그대로.
+   - done: 조건 번호 배열. 이미 체크된 조건은 다시 넣지 않는다. 답변에서 그 일이 실제로 일어났을 때만 넣는다(말로만 계획하면 아니다).
+
+4. quest_offers: 이야기를 이끌 다음 목표가 분명히 보일 때만 퀘스트 1개를 제안한다. 대부분의 답변에서는 빈 배열이다.
+   - 재료(materials)는 "이미 있는 기억" 또는 이번 nodes 중 해결되지 않은 사건과 얽힌 물품의 name 1~3개.
+   - "열린 퀘스트"와 같은 재료나 같은 목표면 제안하지 않는다. 열린 퀘스트가 3개면 제안하지 않는다.
+   - title: 명령형 짧은 제목(예: "장부의 주인을 밝혀라"). desc: 지금 상황과 목표를 2문장 안으로.
+   - conds: 이야기 속에서 일어나면 체크할 구체적인 일 2~4개(예: "김 진사가 외상을 인정한다").
+   - start: 사용자가 입력창에 넣어 퀘스트를 시작할 행동 한 문장(1인칭 서술, 예: "김 진사를 불러 장부의 글씨를 대조해 보자고 청한다").`;
 
   // FR-04: 사용자가 채팅에서 직접 고른 글로 기억 1개를 만든다
   const SYSTEM_MANUAL = `${SYSTEM}
@@ -47,7 +58,7 @@ AI 캐릭터의 답변 1개를 읽고 두 가지를 JSON으로 돌려준다.
   const SCHEMA = {
     type: 'object',
     additionalProperties: false,
-    required: ['emotions', 'nodes'],
+    required: ['emotions', 'nodes', 'quest_progress', 'quest_offers'],
     properties: {
       emotions: {
         type: 'array',
@@ -83,6 +94,24 @@ AI 캐릭터의 답변 1개를 읽고 두 가지를 JSON으로 돌려준다.
             intensity: { type: 'integer', enum: [1, 2, 3] },
             reinject: { type: 'string' },
           },
+        },
+      },
+      quest_progress: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['quest_id', 'done'],
+          properties: { quest_id: { type: 'string' }, done: { type: 'array', items: { type: 'integer' } } },
+        },
+      },
+      quest_offers: {
+        type: 'array',
+        items: {
+          type: 'object',
+          additionalProperties: false,
+          required: ['title', 'desc', 'conds', 'materials', 'start'],
+          properties: { title: { type: 'string' }, desc: { type: 'string' }, conds: STR_ARRAY, materials: STR_ARRAY, start: { type: 'string' } },
         },
       },
     },
@@ -140,7 +169,13 @@ AI 캐릭터의 답변 1개를 읽고 두 가지를 JSON으로 돌려준다.
     return `- ${ZST.KIND.ko[m.kind]} "${m.name}"${extra ? ` (${extra})` : ''}: ${m.summary || ''}`;
   });
 
-  const userContent = ({ segments, text, userText, memory, place, selection }) => {
+  // 열린 퀘스트 (FR-25·FR-26)
+  const questLines = (quests) => (quests || []).map((q) => [
+    `- id: ${q.id} · ${q.status === 'active' ? '진행 중' : '제안됨'} · "${q.title}" (재료: ${(q.materials || []).join(', ')})`,
+    ...q.conds.map((c, i) => `  ${i + 1}. [${c.done ? 'x' : ' '}] ${c.text}`),
+  ].join('\n'));
+
+  const userContent = ({ segments, text, userText, memory, place, selection, quests }) => {
     const lines = (segments && segments.length ? segments : [{ speaker: null, text }])
       .map((s) => `[${s.speaker || ZST.NARRATOR}] ${s.text}`);
     const mem = memoryLines(memory);
@@ -150,6 +185,7 @@ AI 캐릭터의 답변 1개를 읽고 두 가지를 JSON으로 돌려준다.
       selection ? `# 사용자가 고른 글\n${selection}` : '',
       `# 지금 위치\n${place || '(모름)'}`,
       `# 이미 있는 기억\n${mem.length ? mem.join('\n') : '(없음)'}`,
+      selection ? '' : `# 열린 퀘스트\n${quests && quests.length ? questLines(quests).join('\n') : '(없음)'}`,
     ].filter(Boolean).join('\n\n');
   };
 

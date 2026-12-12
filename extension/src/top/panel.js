@@ -25,6 +25,8 @@ ZST.panel = (() => {
     flag: svg('<path d="M4 22V4a1 1 0 0 1 1-1h11l-2 4 2 4H5"/>'),
     x: svg('<path d="M18 6L6 18M6 6l12 12"/>', 14),
     recall: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>', 14),
+    star: svg('<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', 15),
+    quest: svg('<path d="M4 22V4a1 1 0 0 1 1-1h11l-2 4 2 4H5"/>', 14),
     pin: svg('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', 12),
   };
   // 물품 이름으로 고르는 종류 아이콘 (노드 이미지 FR-13 전까지)
@@ -36,7 +38,7 @@ ZST.panel = (() => {
   };
 
   let host, root, left, right, timer;
-  const state = { tab: 'events', onlyOpen: false, view: null, demo: false, draft: null, toNow: true, recallStyle: 'mix' }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
+  const state = { tab: 'events', onlyOpen: false, view: null, demo: false, draft: null, toNow: true, recallStyle: 'mix', openQuests: new Set(), seenQuests: new Set() }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
   const handlers = {};
 
   // ── DOM 도구 ──────────────────────────────────────────
@@ -104,17 +106,20 @@ ZST.panel = (() => {
         <footer class="foot" data-role="room"></footer>
         <div class="toast" data-role="toast" role="status" aria-live="polite"></div>
       </aside>
-      <aside class="panel" data-side="right" hidden aria-label="새 기억">
+      <aside class="panel" data-side="right" hidden aria-label="이야기 잇기">
         <header class="head">
-          <span class="title">새 기억</span>
+          <span class="title">이야기 잇기</span>
           <span class="chip count" data-role="count">0</span>
         </header>
         <div class="body">
+          <section class="qpin" data-role="quests-pinned" hidden></section>
           <section class="draft" data-role="draft" hidden></section>
+          <section data-role="quests" hidden></section>
+          <div class="sec" data-role="cand-title" hidden>새 기억 <span class="sec-note">흐릿함 = 제안</span></div>
           <div class="empty" data-role="suggest-empty">
             <div class="empty-icon">${ICON.spark}</div>
             <div class="empty-title">새 기억을 기다리는 중이에요</div>
-            <div class="empty-desc">AI 답변이 끝나면 기억해 둘 만한 사건과 물품이 여기에 떠요. 채팅에서 글을 골라 직접 기억할 수도 있어요.</div>
+            <div class="empty-desc">AI 답변이 끝나면 기억해 둘 만한 사건과 물품이 여기에 떠요. 기억이 쌓이면 이야기를 이끌 퀘스트도 생겨요.</div>
           </div>
           <ul class="list" data-role="suggest-list" hidden></ul>
         </div>
@@ -123,6 +128,7 @@ ZST.panel = (() => {
           <button type="button" class="link" data-role="options">설정</button>
         </footer>
       </aside>
+      <div class="overlay" data-role="clear" hidden role="dialog" aria-modal="true" aria-label="퀘스트 클리어"></div>
     `;
     left = root.querySelector('[data-side="left"]');
     right = root.querySelector('[data-side="right"]');
@@ -189,8 +195,10 @@ ZST.panel = (() => {
     state.view = null;
     state.draft = null;
     state.toNow = true;
+    state.openQuests = new Set();
+    state.seenQuests = new Set();
     renderFoot();
-    if (root) { renderLeft(); renderRight(); renderDraft(); }
+    if (root) { renderLeft(); renderRight(); renderDraft(); renderClear(); }
     layout();
   };
 
@@ -382,9 +390,138 @@ ZST.panel = (() => {
     toastT = setTimeout(() => el.classList.remove('on'), 2200);
   };
 
+  // 퀘스트 시작 문장 / 상황 다시 알리기 문장 (FR-25, FR-27)
+  const questText = (id, kind) => {
+    const v = state.view;
+    const Q = v && v.quests;
+    const q = Q && [...Q.pinned, ...Q.active, ...Q.offers].find((x) => x.id === id);
+    if (!q) return '';
+    return kind === 'start' ? ZST.quests.startText(q) : ZST.quests.situationText(q, [...v.events, ...v.items], state.recallStyle, v.events);
+  };
+
   const setRecallStyle = (style) => {
     state.recallStyle = ZST.recall.STYLES.includes(style) ? style : 'mix';
   };
+
+
+  // ── 오른쪽: 퀘스트 (FR-25 제안, FR-26 진행, FR-27 고정) ──
+  const call = (name, ...args) => (e) => { if (e) e.stopPropagation(); if (handlers[name]) handlers[name](...args); };
+  const nodeById = (id) => state.view && [...state.view.events, ...state.view.items].find((n) => n.id === id);
+  const materialChips = (q) => h('div', { class: 'from' }, q.materials.map((id, i) => {
+    const n = nodeById(id);
+    const name = n ? n.name : q.materialNames[i];
+    return h('button', {
+      type: 'button', class: n && n.kind === 'item' ? 'itemchip' : 'evchip', data: { goto: id }, title: n ? `${name} 보기` : name,
+      onclick: (e) => { e.stopPropagation(); if (n) reveal(id); },
+    }, h('span', { class: 'ico-s', html: n && n.kind === 'item' ? itemIcon(name) : ICON.flag }), n ? `${name} · ${n.turn}턴` : name);
+  }));
+
+  // 처음 보이는 카드만 미끄러져 들어온다(다시 그릴 때마다 깜빡이지 않게)
+  const enter = (key) => {
+    if (state.seenQuests.has(key)) return '';
+    state.seenQuests.add(key);
+    return ' in';
+  };
+
+  function offerCard(q) {
+    return h('article', { class: `quest offer${enter(`o:${q.id}`)}`, data: { questId: q.id, status: 'offered' } },
+      h('div', { class: 'q-k' }, h('span', { class: 'ico-s', html: ICON.quest }), '내 이야기에서 생긴 퀘스트',
+        h('button', { type: 'button', class: 'x', 'aria-label': `${q.title} 거절`, title: '이 퀘스트는 받지 않기', html: ICON.x, data: { act: 'decline' }, onclick: call('onQuestDecline', q.id) })),
+      h('div', { class: 'q-title' }, q.title),
+      q.desc ? h('div', { class: 'q-desc' }, q.desc) : null,
+      materialChips(q),
+      h('div', { class: 'acts' },
+        h('button', { type: 'button', class: 'btn sm ghost', data: { act: 'later' }, onclick: call('onQuestLater', q.id) }, '나중에'),
+        h('button', { type: 'button', class: 'btn sm primary', data: { act: 'accept' }, onclick: (e) => { state.openQuests.add(q.id); call('onQuestAccept', q.id)(e); } }, '수락')));
+  }
+
+  function activeCard(q, pinned) {
+    const done = q.conds.filter((c) => c.done).length;
+    const open = pinned || state.openQuests.has(q.id);
+    const pct = Math.round((done / q.conds.length) * 100);
+    const toggleOpen = () => {
+      if (pinned) return;
+      if (state.openQuests.has(q.id)) state.openQuests.delete(q.id); else state.openQuests.add(q.id);
+      renderQuests();
+    };
+    return h('article', { class: `quest active${pinned ? ' pinned' : ''}${open ? ' open' : ''}${enter(`a:${q.id}`)}`, data: { questId: q.id, status: 'active' } },
+      h('div', { class: 'q-k' }, h('span', { class: 'ico-s', html: ICON.quest }), pinned ? '중요 퀘스트' : '진행 중인 퀘스트',
+        h('span', { class: 'q-count' }, `${done}/${q.conds.length}`),
+        h('button', {
+          type: 'button', class: `star${q.starred ? ' on' : ''}`, html: ICON.star, data: { act: 'star' }, 'aria-pressed': String(!!q.starred),
+          'aria-label': q.starred ? '고정 풀기' : '중요 퀘스트로 고정', title: q.starred ? '고정 풀기' : '중요 퀘스트로 맨 위에 고정',
+          onclick: call('onQuestStar', q.id, !q.starred),
+        })),
+      h('div', { class: `q-title${pinned ? '' : ' fold'}`, role: pinned ? null : 'button', tabindex: pinned ? null : '0', 'aria-expanded': pinned ? null : String(open), onclick: toggleOpen,
+        onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleOpen(); } } }, q.title),
+      h('div', { class: 'bar', data: { role: 'progress' }, 'aria-label': `조건 ${q.conds.length}개 중 ${done}개 완료` }, h('i', { style: `width:${pct}%` })),
+      open ? [
+        q.desc ? h('div', { class: 'q-desc' }, q.desc) : null,
+        h('ul', { class: 'conds' }, q.conds.map((c) => h('li', {
+          class: c.done ? 'ok' : '', role: 'checkbox', tabindex: '0', 'aria-checked': String(c.done), data: { cond: String(c.id), manual: c.manual ? '1' : '' },
+          title: c.manual ? '손으로 바꾼 조건이에요' : c.done ? `${c.doneTurn}턴에 이뤄졌어요` : '눌러서 직접 체크해요',
+          onclick: call('onCondToggle', q.id, c.id),
+          onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); call('onCondToggle', q.id, c.id)(e); } },
+        }, h('span', { class: 'box' }), h('span', { class: 'cond-text' }, c.text), c.done && c.doneTurn ? h('span', { class: 'cond-turn' }, `${c.doneTurn}턴`) : null))),
+        materialChips(q),
+        h('div', { class: 'acts' },
+          h('button', { type: 'button', class: 'btn sm ghost', data: { act: 'abandon' }, onclick: call('onQuestAbandon', q.id) }, '포기'),
+          q.start && !q.startUsed
+            ? h('button', { type: 'button', class: 'btn sm primary', data: { act: 'start' }, onclick: call('onQuestText', q.id, 'start') }, '시작 문장 넣기')
+            : h('button', { type: 'button', class: 'btn sm', data: { act: 'situation' }, title: '목표와 재료 기억을 회상 문장으로 묶어 입력창에 넣어요', onclick: call('onQuestText', q.id, 'situation') }, '상황 다시 알리기')),
+      ] : null);
+  }
+
+  function laterRow(q) {
+    return h('li', { class: 'later', data: { questId: q.id, status: 'later' } },
+      h('span', { class: 'later-title' }, q.title),
+      h('button', { type: 'button', class: 'btn xs', data: { act: 'accept' }, onclick: (e) => { state.openQuests.add(q.id); call('onQuestAccept', q.id)(e); } }, '수락'),
+      h('button', { type: 'button', class: 'x', 'aria-label': `${q.title} 거절`, html: ICON.x, data: { act: 'decline' }, onclick: call('onQuestDecline', q.id) }));
+  }
+
+  function renderQuests() {
+    if (!root) return;
+    const Q = (state.view && state.view.quests) || { pinned: [], offers: [], active: [], later: [] };
+    const pin = $('[data-role="quests-pinned"]');
+    pin.replaceChildren(...Q.pinned.map((q) => activeCard(q, true)));
+    pin.hidden = !Q.pinned.length;
+    const box = $('[data-role="quests"]');
+    const parts = [];
+    if (Q.offers.length) parts.push(h('div', { class: 'sec' }, '새 퀘스트'), ...Q.offers.map(offerCard));
+    if (Q.active.length) parts.push(h('div', { class: 'sec' }, '진행 중인 퀘스트'), ...Q.active.map((q) => activeCard(q, false)));
+    if (Q.later.length) parts.push(h('div', { class: 'sec' }, '나중에 볼 퀘스트'), h('ul', { class: 'later-list' }, Q.later.map(laterRow)));
+    box.replaceChildren(...parts);
+    box.hidden = !parts.length;
+    const d = document.documentElement.dataset; // 자동화 검증용
+    d.zstQuests = `${Q.pinned.length + Q.active.length}/${Q.offers.length}/${Q.later.length}`;
+  }
+
+  // ── 클리어 카드 (FR-28) ───────────────────────────────
+  let clearShown = null;
+  function renderClear() {
+    if (!root) return;
+    const box = $('[data-role="clear"]');
+    const c = state.view && state.view.quests && state.view.quests.clearCard;
+    if (!c) { box.hidden = true; box.replaceChildren(); clearShown = null; return; }
+    if (clearShown === c.id) return;
+    clearShown = c.id;
+    const close = () => { box.hidden = true; if (handlers.onClearClose) handlers.onClearClose(c.id, c.item && c.item.id); };
+    const grad = c.steps.map((x) => emoColor(x.emotion)).join(', ');
+    box.replaceChildren(h('div', { class: 'clear', data: { questId: c.id } },
+      h('span', { class: 'badge' }, '퀘스트 클리어'),
+      h('h2', null, c.title),
+      h('div', { class: 'sub' }, c.startTurn === c.endTurn ? `${c.endTurn}턴에 이야기가 끝났어요` : `${c.startTurn}턴에 시작된 이야기가 ${c.endTurn}턴에 끝났어요`),
+      h('div', { class: 'journey', data: { role: 'clear-journey' }, vars: { '--grad': c.steps.length > 1 ? `linear-gradient(90deg, ${grad})` : emoColor(c.steps[0] ? c.steps[0].emotion : 'joy') } },
+        c.steps.map((x) => h('div', { class: 'jstep', vars: { '--emo': emoColor(x.emotion) } },
+          h('div', { class: 'd' }, String(x.turn)),
+          h('b', null, ZST.EMO.info[x.emotion].ko),
+          h('span', null, x.place ? [x.place, h('br'), x.line] : x.line)))),
+      c.item ? h('div', { class: 'reward' }, h('div', { class: 'ico', html: itemIcon(c.item.name) }),
+        h('div', null, h('b', null, `물품 도감 · ${c.item.name}`), h('br'), `감정 여정 ${c.steps.length}단계가 이어져 이야기가 완성됐어요.`)) : null,
+      h('button', { type: 'button', class: 'btn primary wide', data: { act: 'clear-close' }, onclick: close }, c.item ? '도감에서 보기' : '노선도에서 보기')));
+    box.hidden = false;
+    box.querySelector('[data-act="clear-close"]').focus({ preventScroll: true });
+  }
 
   // ── 오른쪽: 후보 (FR-03) ─────────────────────────────
   function candItem(n, v) {
@@ -417,8 +554,12 @@ ZST.panel = (() => {
     const nodes = state.view ? state.view.suggested : [];
     list.replaceChildren(...nodes.map((n) => candItem(n, state.view)));
     list.hidden = !nodes.length;
-    $('[data-role="suggest-empty"]').hidden = !!nodes.length || !!state.draft;
-    $('[data-role="count"]').textContent = String(nodes.length);
+    renderQuests();
+    const Q = (state.view && state.view.quests) || { pinned: [], offers: [], active: [], later: [] };
+    const hasQuest = !!(Q.pinned.length || Q.offers.length || Q.active.length || Q.later.length);
+    $('[data-role="suggest-empty"]').hidden = !!nodes.length || !!state.draft || hasQuest;
+    $('[data-role="cand-title"]').hidden = !nodes.length || !hasQuest;
+    $('[data-role="count"]').textContent = String(nodes.length + Q.offers.length);
     document.documentElement.dataset.zstSuggest = String(nodes.length); // 자동화 검증용
   }
 
@@ -429,6 +570,7 @@ ZST.panel = (() => {
     if (view) setSaved(view.aiCount);
     renderLeft();
     renderRight();
+    renderClear();
   };
 
   const setExtractState = (st) => {
@@ -541,7 +683,7 @@ ZST.panel = (() => {
   };
 
   return {
-    mount, layout, setStatus, setRoom, setSaved, setDemo, render, reveal, pulse, hover, toast, setRecallStyle, recallText, setExtractState,
+    mount, layout, setStatus, setRoom, setSaved, setDemo, render, reveal, pulse, hover, toast, setRecallStyle, recallText, questText, setExtractState,
     openDraft, fillDraft, closeDraft, on, onOpenOptions,
   };
 })();

@@ -42,6 +42,22 @@ ZST.extractCore = (() => {
     };
   }
 
+  // FR-25·FR-26: 퀘스트 제안(최대 1개, 조건 2~4개)과 진행 판정(조건 번호 1부터 → 0부터)
+  function normQuests(raw) {
+    const offers = (Array.isArray(raw.quest_offers) ? raw.quest_offers : []).map((o) => o && ({
+      title: str(o.title, 40),
+      desc: str(o.desc, 160),
+      conds: strs(o.conds, 60, 4),
+      materials: strs(o.materials, 40, 3),
+      start: str(o.start, 120),
+    })).filter((o) => o && o.title && o.conds.length >= 2 && o.materials.length).slice(0, 1);
+    const progress = (Array.isArray(raw.quest_progress) ? raw.quest_progress : []).map((p) => p && ({
+      questId: str(p.quest_id, 40),
+      done: (Array.isArray(p.done) ? p.done : []).map((n) => Number(n) - 1).filter((n) => Number.isInteger(n) && n >= 0 && n < 4),
+    })).filter((p) => p && p.questId && p.done.length);
+    return { offers, progress };
+  }
+
   function normalize(raw, { text }) {
     const emotions = (Array.isArray(raw.emotions) ? raw.emotions : [])
       .filter((e) => e && ZST.EMO.isKey(e.emotion))
@@ -58,7 +74,7 @@ ZST.extractCore = (() => {
     });
     // 강도 높은 장면 먼저, 같으면 나온 순서
     nodes.sort((a, b) => b.emotion.intensity - a.emotion.intensity || a.order - b.order);
-    return { emotions, nodes: nodes.slice(0, MAX_NODES).map(({ order, ...n }) => n) };
+    return { emotions, nodes: nodes.slice(0, MAX_NODES).map(({ order, ...n }) => n), quests: normQuests(raw) };
   }
 
   async function claudeSettings() {
@@ -69,7 +85,7 @@ ZST.extractCore = (() => {
     return s;
   }
 
-  // 입력: { text, segments, userText, memory, place }
+  // 입력: { text, segments, userText, memory, place, quests }
   async function run(input) {
     const s = await claudeSettings();
     if (s) {

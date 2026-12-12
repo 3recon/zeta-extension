@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "제타 스토리 타임라인",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "제타 대화 속 사건과 의미 있는 물품을 감정과 함께 기억해, 사건 노선도와 물품 도감으로 보여 줍니다.",
   "permissions": [
     "storage",
@@ -30,6 +30,7 @@
         "src/shared/protocol.js",
         "src/shared/emotions.js",
         "src/shared/recall.js",
+        "src/shared/quests.js",
         "src/demo/seed.js",
         "src/top/theme.js",
         "src/top/store.js",

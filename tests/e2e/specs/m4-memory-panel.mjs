@@ -377,7 +377,7 @@ export default [
         };
       });
       assert(v.ev.bg === 'rgb(21, 21, 22)' && /Pretendard/.test(v.ev.font) && v.tab.radius === '9999px', '디자인 토큰 미사용', v);
-      assert(v.title === '새 기억', '오른쪽 패널 제목 이상', v.title);
+      assert(v.title === '이야기 잇기', '오른쪽 패널 제목 이상', v.title);
       assert(!/잊었|잊은|바로잡/.test(v.text), '약점을 드러내는 표현이 있음', v.text.match(/.{0,10}(잊었|잊은|바로잡).{0,10}/));
       return '토큰·표현 확인';
     },

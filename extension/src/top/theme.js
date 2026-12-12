@@ -235,6 +235,73 @@ ZST.theme = (() => {
     .toast.on { opacity: 1; transform: none; }
     .toast[data-tone="error"] { color: ${t.danger}; }
     @container (max-width: 250px) { .recall-btn { padding: 0 6px; } }
+    /* 퀘스트 (FR-25~FR-28) */
+    .sec { font-size: 12px; font-weight: 600; color: ${t.text3}; margin: 4px 2px 8px; display: flex; align-items: center; gap: 6px; }
+    .sec:not(:first-child) { margin-top: 16px; }
+    .sec-note { font-weight: 500; color: ${t.muted}; }
+    [data-role="quests"] { display: flex; flex-direction: column; }
+    [data-role="quests"][hidden], .qpin[hidden] { display: none; }
+    .qpin { position: sticky; top: -16px; z-index: 2; margin: -16px -16px 12px; padding: 12px 16px; background: ${t.surface}; border-bottom: 1px solid ${t.line}; display: flex; flex-direction: column; gap: 8px; }
+    .quest {
+      border: 1px solid rgba(124, 103, 255, .35); border-radius: ${t.radiusMd}; padding: 12px; margin-bottom: 10px;
+      background: linear-gradient(160deg, rgba(103, 40, 255, .22), rgba(103, 40, 255, .04) 60%), ${t.bg};
+    }
+    .quest.in { animation: slide .45s ${t.ease}; }
+    .qpin .quest { margin-bottom: 0; }
+    .quest.pinned { border-color: rgba(167, 153, 255, .6); }
+    .q-k { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: ${t.accentText}; }
+    .q-k .x { margin-left: auto; }
+    .q-count { margin-left: auto; font-size: 11px; font-weight: 600; color: ${t.text3}; }
+    .star { all: unset; cursor: pointer; width: 24px; height: 24px; border-radius: 8px; display: grid; place-items: center; color: ${t.muted}; }
+    .star:hover { color: ${t.text}; background: ${t.elevated}; }
+    .star.on { color: #f5c84c; }
+    .star.on svg { fill: currentColor; }
+    .star:focus-visible { outline: 2px solid ${t.accent}; }
+    .q-title { font-size: 14px; font-weight: 600; margin-top: 6px; word-break: keep-all; }
+    .q-title.fold { cursor: pointer; }
+    .q-title.fold::after { content: ' ▾'; font-size: 10px; color: ${t.muted}; }
+    .quest.open .q-title.fold::after { content: ' ▴'; }
+    .q-desc { font-size: 12px; color: ${t.text2}; margin-top: 6px; word-break: keep-all; }
+    .from { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .conds { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    .conds li { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: ${t.text2}; word-break: keep-all; cursor: pointer; border-radius: 6px; }
+    .conds li:hover { color: ${t.text}; }
+    .conds li:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 2px; }
+    .conds .box { flex: none; width: 16px; height: 16px; border-radius: 5px; border: 1.5px solid ${t.muted}; display: grid; place-items: center; margin-top: 1px; }
+    .conds li.ok .cond-text { color: ${t.text3}; text-decoration: line-through; }
+    .conds li.ok .box { background: ${t.success}; border-color: ${t.success}; }
+    .conds li.ok .box::after { content: ""; width: 8px; height: 4px; border: 2px solid #0b2a1f; border-top: 0; border-right: 0; transform: rotate(-45deg) translate(1px, -1px); }
+    .cond-turn { margin-left: auto; flex: none; font-size: 10px; color: ${t.muted}; }
+    .bar { height: 4px; border-radius: 2px; background: ${t.elevated}; margin-top: 10px; overflow: hidden; }
+    .bar i { display: block; height: 100%; background: ${t.accent}; border-radius: 2px; transition: width .6s ${t.ease}; }
+    .later-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+    .later { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: ${t.radiusMd}; background: ${t.bg}; border: 1px dashed ${t.line2 || 'rgba(255,255,255,.1)'}; }
+    .later-title { flex: 1; min-width: 0; font-size: 12px; color: ${t.text2}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .btn.xs { height: 24px; padding: 0 10px; font-size: 11px; }
+    .btn.wide { width: 100%; }
+
+    /* 클리어 카드 */
+    .overlay { position: fixed; inset: 0; z-index: 3; background: rgba(0, 0, 0, .6); display: grid; place-items: center; backdrop-filter: blur(2px); pointer-events: auto; animation: fade .3s ${t.ease}; }
+    .overlay[hidden] { display: none; }
+    .clear {
+      width: min(420px, calc(100vw - 32px)); background: ${t.surface}; border: 1px solid rgba(124, 103, 255, .4); border-radius: 20px; padding: 24px; text-align: center;
+      box-shadow: 0 20px 60px rgba(103, 40, 255, .25); animation: rise .5s ${t.ease}; color: ${t.text}; font: 400 14px/1.5 ${t.font};
+    }
+    .clear .badge { display: inline-flex; height: 26px; padding: 0 12px; border-radius: ${t.radiusPill}; align-items: center; background: ${t.accentSoft}; color: ${t.accentText}; font-size: 12px; font-weight: 700; letter-spacing: .04em; }
+    .clear h2 { margin: 12px 0 4px; font-size: 20px; font-weight: 600; }
+    .clear .sub { color: ${t.text3}; font-size: 13px; }
+    .journey { display: flex; align-items: flex-start; justify-content: space-around; margin: 22px 4px 6px; position: relative; }
+    .journey::before { content: ""; position: absolute; left: 40px; right: 40px; top: 13px; height: 2px; background: var(--grad); opacity: .6; }
+    .jstep { position: relative; flex: 1; max-width: 100px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
+    .jstep .d { width: 28px; height: 28px; border-radius: 50%; background: ${t.surface}; border: 3px solid var(--emo); display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--emo); }
+    .jstep b { font-size: 12px; color: var(--emo); }
+    .jstep span { font-size: 11px; color: ${t.text3}; word-break: keep-all; }
+    .clear .reward { margin: 18px 0; padding: 12px; border-radius: 12px; background: ${t.bg}; font-size: 13px; color: ${t.text2}; display: flex; gap: 10px; align-items: center; text-align: left; }
+    .clear .reward b { color: ${t.text}; }
+    @keyframes slide { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
+    @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes rise { from { transform: translateY(16px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
+
     .flash { animation: flash ${1.6}s ${t.ease}; }
     @keyframes flash {
       0%, 60% { box-shadow: 0 0 0 2px ${t.accent}; }
