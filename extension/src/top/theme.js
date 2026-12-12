@@ -35,6 +35,7 @@ ZST.theme = (() => {
       font: 400 14px/1.5 ${t.font}; letter-spacing: -0.01em;
       overflow: hidden; pointer-events: auto;
       transition: opacity .15s ${t.ease};
+      container-type: inline-size;
     }
     .panel[hidden] { display: none; }
     .head {
@@ -279,6 +280,24 @@ ZST.theme = (() => {
     .seg-btn[aria-checked="true"] { background: ${t.primary}; color: ${t.text}; }
     .seg-btn:focus-visible { outline: 2px solid ${t.accent}; }
     .acts { display: flex; justify-content: flex-end; gap: 6px; }
+
+    /* 좁은 패널(노트북 창: 채팅 열 480px 옆 약 180~240px) */
+    .t-short { display: none; }
+    @container (max-width: 250px) {
+      .t-long { display: none; }
+      .t-short { display: inline; }
+      .head { padding: 0 8px 0 12px; gap: 6px; }
+      [data-role="status-text"] { display: none; }
+      [data-role="status"] { padding: 0 8px; }
+      .tabs { padding: 8px; }
+      .tab { padding: 0 10px; }
+      .body, .body[data-tab] { padding: 12px 10px 16px; }
+      .dex-head span, .filter > span { display: none; }
+      .filter { justify-content: flex-end; }
+      .ico { width: 28px; height: 28px; border-radius: 8px; }
+      .ico svg { width: 15px; height: 15px; }
+      .mem { padding: 10px; }
+    }
   `;
 
   return { tokens: t, css };

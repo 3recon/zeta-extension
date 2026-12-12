@@ -72,7 +72,7 @@ ZST.panel = (() => {
       <style>${ZST.theme.css}</style>
       <aside class="panel" data-side="left" hidden aria-label="스토리 타임라인">
         <header class="head">
-          <span class="title">스토리 타임라인</span>
+          <span class="title" title="스토리 타임라인"><span class="t-long">스토리 타임라인</span><span class="t-short">타임라인</span></span>
           <span class="chip count" data-role="turn" hidden></span>
           <span class="chip" data-role="status" data-state="connecting"><i class="dot"></i><span data-role="status-text">연결 중</span></span>
         </header>

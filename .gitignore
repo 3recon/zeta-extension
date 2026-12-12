@@ -3,3 +3,4 @@ tests/e2e/artifacts/
 training/.venv/
 training/data/
 training/out/
+tests/e2e/adhoc-shot.mjs
