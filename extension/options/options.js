@@ -44,6 +44,13 @@
     .btn[disabled] { opacity: .5; cursor: default; }
     .preview { margin: 12px 0 0; padding: 12px 14px; border-radius: ${t.radiusMd}; background: ${t.elevated}; font-size: 13px; color: ${t.text}; word-break: keep-all; }
     .status { font-size: 12px; color: ${t.text3}; word-break: keep-all; }
+    .usage-note { margin: 0 0 12px; }
+    .usage-rate { margin: 0 0 8px; font-size: 13px; color: ${t.text2}; }
+    .usage-rate b { color: ${t.accentText}; font-weight: 600; }
+    .usage { width: 100%; border-collapse: collapse; font-size: 13px; }
+    .usage td { padding: 6px 0; border-bottom: 1px solid ${t.line}; color: ${t.text2}; }
+    .usage td:last-child { text-align: right; color: ${t.text}; font-variant-numeric: tabular-nums; }
+    .usage tr.zero td { color: ${t.text3}; }
     .status[data-tone="ok"] { color: ${t.success}; }
     .status[data-tone="error"] { color: ${t.danger}; }
   `;
@@ -60,7 +67,50 @@
 
   const setMode = (mode) => {
     state.mode = mode;
-    document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
+    // FR-19 사용 기록: 요약·내보내기·지우기
+  async function renderUsage() {
+    const u = await ZST.usage.read();
+    const sum = ZST.usage.summary(u);
+    const since = new Date(sum.since);
+    const rate = $('[data-role="usage-rate"]');
+    rate.replaceChildren();
+    const b = document.createElement('b');
+    b.textContent = sum.rate == null ? '후보 확정률 아직 없음' : `후보 확정률 ${sum.rate}%`;
+    rate.append(b, ` · 회상 넣기 ${sum.recall}번 · ${since.getMonth() + 1}월 ${since.getDate()}일부터`);
+    $('[data-role="usage-rows"]').replaceChildren(...sum.rows.map((r) => {
+      const tr = document.createElement('tr');
+      if (!r.n) tr.className = 'zero';
+      const a = document.createElement('td'); a.textContent = r.label;
+      const c = document.createElement('td'); c.textContent = String(r.n);
+      tr.append(a, c);
+      return tr;
+    }));
+  }
+  async function exportUsage() {
+    const u = await ZST.usage.read();
+    const out = { app: 'zeta-story-timeline', version: chrome.runtime.getManifest().version, exportedAt: new Date().toISOString(), labels: ZST.usage.LABELS, ...u };
+    const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `zeta-story-timeline-usage-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    say('[data-role="usage-status"]', '내보냈어요.', 'ok');
+  }
+  async function resetUsage() {
+    if (!window.confirm('사용 기록을 모두 지울까요? 되돌릴 수 없어요.')) return;
+    await ZST.usage.reset();
+    await renderUsage();
+    say('[data-role="usage-status"]', '기록을 지웠어요.', 'ok');
+  }
+  $('#usage-export').addEventListener('click', exportUsage);
+  $('#usage-reset').addEventListener('click', resetUsage);
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[ZST.usage.KEY]) renderUsage(); });
+  renderUsage();
+
+  document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
     $('[data-role="claude-box"]').hidden = mode !== 'claude';
     $('[data-role="mode-hint"]').textContent = HINT[mode];
     say('[data-role="save-status"]', '');
@@ -124,6 +174,49 @@
       $('#test').disabled = false;
     }
   }
+
+  // FR-19 사용 기록: 요약·내보내기·지우기
+  async function renderUsage() {
+    const u = await ZST.usage.read();
+    const sum = ZST.usage.summary(u);
+    const since = new Date(sum.since);
+    const rate = $('[data-role="usage-rate"]');
+    rate.replaceChildren();
+    const b = document.createElement('b');
+    b.textContent = sum.rate == null ? '후보 확정률 아직 없음' : `후보 확정률 ${sum.rate}%`;
+    rate.append(b, ` · 회상 넣기 ${sum.recall}번 · ${since.getMonth() + 1}월 ${since.getDate()}일부터`);
+    $('[data-role="usage-rows"]').replaceChildren(...sum.rows.map((r) => {
+      const tr = document.createElement('tr');
+      if (!r.n) tr.className = 'zero';
+      const a = document.createElement('td'); a.textContent = r.label;
+      const c = document.createElement('td'); c.textContent = String(r.n);
+      tr.append(a, c);
+      return tr;
+    }));
+  }
+  async function exportUsage() {
+    const u = await ZST.usage.read();
+    const out = { app: 'zeta-story-timeline', version: chrome.runtime.getManifest().version, exportedAt: new Date().toISOString(), labels: ZST.usage.LABELS, ...u };
+    const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `zeta-story-timeline-usage-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    say('[data-role="usage-status"]', '내보냈어요.', 'ok');
+  }
+  async function resetUsage() {
+    if (!window.confirm('사용 기록을 모두 지울까요? 되돌릴 수 없어요.')) return;
+    await ZST.usage.reset();
+    await renderUsage();
+    say('[data-role="usage-status"]', '기록을 지웠어요.', 'ok');
+  }
+  $('#usage-export').addEventListener('click', exportUsage);
+  $('#usage-reset').addEventListener('click', resetUsage);
+  chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[ZST.usage.KEY]) renderUsage(); });
+  renderUsage();
 
   document.querySelectorAll('[data-mode]').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
   document.querySelectorAll('[data-recall]').forEach((b) => b.addEventListener('click', () => setRecall(b.dataset.recall)));

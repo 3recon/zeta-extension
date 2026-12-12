@@ -14,6 +14,11 @@ ZST.store = (() => {
 
   const empty = (roomId) => ({ v: VERSION, roomId, turns: 0, messages: [], nodes: [], quests: [], updatedAt: null });
   const now = () => new Date().toISOString();
+  const usage = (k, n) => { if (ZST.usage) ZST.usage.bump(k, n); };
+  // FR-12 채팅방별 켜기·끄기
+  const SETTINGS = Object.freeze({ enabled: true, autoCandidates: true, underline: true, quests: true });
+  const settingsOf = (room) => ({ ...SETTINGS, ...(room.settings || {}) });
+  const RECAP_MS = 6 * 3600 * 1000; // FR-29: 이만큼 지나 다시 들어오면 지난 이야기
   const uniq = (arr) => {
     const seen = new Set();
     return arr.filter((x) => x && !seen.has(ZST.memKey(x)) && seen.add(ZST.memKey(x)));
@@ -111,6 +116,7 @@ ZST.store = (() => {
       if (n.status === 'suggested' && room.turns - n.suggestedTurn >= EXPIRE_TURNS) {
         n.status = 'expired';
         n.expiredAt = now();
+        usage('cand_expired');
       }
     });
   };
@@ -155,7 +161,12 @@ ZST.store = (() => {
   });
 
   // 데모 퀘스트 제안: Claude 모드에서는 추출 응답이 제안한다
-  const demoOffer = (room) => (room.lastSource === 'claude' ? null : ZST.quests.demoOffer(room));
+  const demoOffer = (room) => {
+    if (room.lastSource === 'claude' || !settingsOf(room).quests) return null;
+    const q = ZST.quests.demoOffer(room);
+    if (q) usage('quest_offered');
+    return q;
+  };
 
   // ── 저장 ──────────────────────────────────────────────
   async function getRoom(roomId) {
@@ -205,6 +216,7 @@ ZST.store = (() => {
   // 반환: 추출이 필요한 AI 레코드(ai)와 직전 사용자 메시지 본문(userText). 새 답변도 다시 생성도 아니면 ai = null
   async function applyExchange(roomId, { ai, user, regenerated, prevHash }) {
     const room = await getRoom(roomId);
+    if (!settingsOf(room).enabled) return { added: 0, updated: 0, skipped: true, ai: null, aiCount: room.messages.filter((x) => x.role === 'ai').length, view: view(room) };
     let added = 0, updated = 0, target = null;
 
     if (regenerated && prevHash) {
@@ -256,6 +268,7 @@ ZST.store = (() => {
       : { status: 'error', code: result.code, error: result.error, at: now() };
     const merged = [];
     let cleared = [], offered = null;
+    const opts = settingsOf(room);
     if (result.ok) {
       room.lastSource = result.source;
       msg.emotions = result.emotions;
@@ -263,10 +276,13 @@ ZST.store = (() => {
         const app = appearanceOf({ turn: msg.turn, emotion: v.emotion, place: v.place, quote: v.quote, sourceId: msg.id, sourceHash: msg.hash });
         const ex = findNode(room, v.name, v.aliases);
         if (!ex) {
+          if (!opts.autoCandidates) return; // 자동 후보를 끈 방: 이미 있는 기억만 이어 붙인다
           room.nodes.push(newNode(roomId, v, app, { status: 'suggested', source: result.source }));
+          usage('cand_created');
           return;
         }
         if (ex.status === 'dismissed') return; // 넘긴 후보는 다시 제안하지 않는다
+        if (ex.status === 'expired' && !opts.autoCandidates) return; // 자동 후보를 끈 방에서는 사라진 후보도 되살리지 않는다
         mergeInto(ex, v, app);
         if (ex.status === 'expired' || ex.status === 'suggested') { ex.status = 'suggested'; ex.suggestedTurn = msg.turn; }
         if (ex.status === 'confirmed') merged.push(ex.id);
@@ -275,9 +291,13 @@ ZST.store = (() => {
       const qs = result.quests || {};
       cleared = ZST.quests.judge(room, { text: judgeText(msg), turn: msg.turn, progress: result.source === 'claude' ? qs.progress || [] : null });
       onCleared(room, cleared);
-      offered = result.source === 'claude'
-        ? (qs.offers || []).map((o) => ZST.quests.offer(room, o, 'claude')).find(Boolean) || null
-        : demoOffer(room);
+      if (cleared.length) usage('quest_cleared', cleared.length);
+      if (result.source === 'claude') {
+        offered = opts.quests ? (qs.offers || []).map((o) => ZST.quests.offer(room, o, 'claude')).find(Boolean) || null : null;
+        if (offered) usage('quest_offered');
+      } else {
+        offered = demoOffer(room);
+      }
     }
     await save(room);
     return { applied: true, merged, cleared, offered: offered && offered.id, view: view(room) };
@@ -291,8 +311,8 @@ ZST.store = (() => {
     const n = room.nodes.find((x) => x.id === id);
     if (n && n.status !== 'confirmed') {
       n.status = status;
-      if (status === 'confirmed') { n.confirmedAt = now(); demoOffer(room); }
-      if (status === 'dismissed') n.dismissedAt = now();
+      if (status === 'confirmed') { n.confirmedAt = now(); usage('cand_confirmed'); demoOffer(room); }
+      if (status === 'dismissed') { n.dismissedAt = now(); usage('cand_dismissed'); }
       await save(room);
     }
     return view(room);
@@ -329,6 +349,7 @@ ZST.store = (() => {
       n = newNode(roomId, draft, app, { status: 'confirmed', confirmedAt: now(), source: 'manual', manual: true });
       room.nodes.push(n);
     }
+    usage('manual_added');
     demoOffer(room);
     await save(room);
     return { id: n.id, view: view(room) };
@@ -358,8 +379,12 @@ ZST.store = (() => {
   const questAct = (action) => (roomId, id, arg) => serial(async () => {
     const room = await getRoom(roomId);
     const r = ZST.quests[action](room, id, arg);
-    if (r.cleared) onCleared(room, [id]);
-    if (r.ok) await save(room);
+    if (r.cleared) { onCleared(room, [id]); usage('quest_cleared'); }
+    if (r.ok) {
+      const k = { accept: 'quest_accepted', later: 'quest_later', decline: 'quest_declined', abandon: 'quest_abandoned' }[action];
+      if (k) usage(k);
+      await save(room);
+    }
     return { ...r, view: view(room) };
   });
   const acceptQuest = questAct('accept');
@@ -398,6 +423,78 @@ ZST.store = (() => {
     q.resolvedNodeId = ev.id;
     await save(room);
     return { ok: true, itemId: card.item && card.item.id, eventId: ev.id, view: view(room) };
+  });
+
+  // ── 편집·삭제 (FR-11) ─────────────────────────────────
+  // patch: { name, summary, place, state, emotion, intensity }. 바꾼 칸은 edited에 남겨 자동 갱신이 덮어쓰지 않게 한다.
+  const editNode = (roomId, id, patch) => serial(async () => {
+    const room = await getRoom(roomId);
+    const n = room.nodes.find((x) => x.id === id);
+    if (!n) return { ok: false, view: view(room) };
+    const edited = { ...(n.edited || {}) };
+    const name = ZST.norm(patch.name || '');
+    if (name && name !== n.name) {
+      const clash = room.nodes.find((x) => x !== n && x.status !== 'dismissed' && [x.name, ...(x.aliases || [])].some((a) => ZST.memKey(a) === ZST.memKey(name)));
+      if (clash) return { ok: false, error: `이미 '${clash.name}' 기억이 있어요.`, view: view(room) };
+      n.aliases = uniq([...n.aliases, n.name]).filter((a) => ZST.memKey(a) !== ZST.memKey(name)); // 예전 이름으로도 합쳐지게
+      n.name = name;
+      edited.name = true;
+    }
+    if (patch.summary != null && ZST.norm(patch.summary) && ZST.norm(patch.summary) !== n.summary) { n.summary = ZST.norm(patch.summary); n.reinject = n.summary; edited.summary = true; }
+    if (n.kind === 'event' && patch.place != null && ZST.norm(patch.place) !== n.place) { n.place = ZST.norm(patch.place); edited.place = true; }
+    if (n.kind === 'event' && ZST.EVENT_STATE.isKey(patch.state) && patch.state !== n.state) { n.state = patch.state; edited.state = true; }
+    if (ZST.EMO.isKey(patch.emotion)) {
+      const last = n.appearances[n.appearances.length - 1];
+      const em = { ...last.emotion, emotion: patch.emotion, intensity: ZST.EMO.clampIntensity(patch.intensity || last.emotion.intensity) };
+      if (em.emotion !== last.emotion.emotion || em.intensity !== last.emotion.intensity) { last.emotion = em; edited.emotion = true; }
+    }
+    n.edited = edited;
+    n.editedAt = now();
+    refresh(n);
+    await save(room);
+    return { ok: true, id: n.id, view: view(room) };
+  });
+
+  // 지우기: 노선도·도감에서 빼고 다시 제안하지 않는다(넘김과 같은 상태)
+  const deleteNode = (roomId, id) => serial(async () => {
+    const room = await getRoom(roomId);
+    const n = room.nodes.find((x) => x.id === id);
+    if (!n) return { ok: false, view: view(room) };
+    n.status = 'dismissed';
+    n.deletedAt = now();
+    await save(room);
+    return { ok: true, view: view(room) };
+  });
+
+  // ── 채팅방 설정 (FR-12) ───────────────────────────────
+  const setRoomSetting = (roomId, key, value) => serial(async () => {
+    const room = await getRoom(roomId);
+    if (!(key in SETTINGS)) return { ok: false, view: view(room) };
+    room.settings = { ...settingsOf(room), [key]: !!value };
+    await save(room);
+    return { ok: true, view: view(room) };
+  });
+
+  // ── 지난 이야기 (FR-29) ───────────────────────────────
+  // 방에 들어올 때 부른다. 마지막 활동에서 6시간이 지났고 사건이 있으면 지난 이야기를 돌려준다. 들어온 시각을 남긴다.
+  const visit = (roomId) => serial(async () => {
+    const room = await getRoom(roomId);
+    const last = Math.max(Date.parse(room.lastVisitAt || 0) || 0, Date.parse(room.updatedAt || 0) || 0);
+    const events = room.nodes.filter((n) => n.kind === 'event' && n.status === 'confirmed').sort((a, b) => a.turn - b.turn || String(a.createdAt).localeCompare(String(b.createdAt)));
+    let recap = null;
+    if (last && Date.now() - last >= RECAP_MS && events.length && settingsOf(room).enabled) {
+      recap = {
+        hours: Math.floor((Date.now() - last) / 3600000),
+        events: events.slice(-3).map((e) => ({ id: e.id, turn: e.turn, name: e.name, place: ZST.recall.placeOf(e, events) })),
+        here: placeOf(room),
+        quests: room.quests.filter((q) => q.status === 'active' && q.starred).map((q) => ({ id: q.id, title: q.title, done: q.conds.filter((c) => c.done).length, total: q.conds.length })),
+      };
+    }
+    if (room.updatedAt || room.nodes.length) {
+      room.lastVisitAt = now();
+      await chrome.storage.local.set({ [keyOf(room.roomId)]: room }); // 방문은 활동이 아니므로 updatedAt은 두고 쓴다
+    }
+    return { recap, view: view(room) };
   });
 
   // ── 원문 (FR-10) ──────────────────────────────────────
@@ -440,6 +537,7 @@ ZST.store = (() => {
       events: confirmed.filter((n) => n.kind === 'event').sort(byTurn),
       items: confirmed.filter((n) => n.kind === 'item').sort(byTurn),
       quests: questView(room),
+      settings: settingsOf(room),
     };
   }
 
@@ -472,7 +570,7 @@ ZST.store = (() => {
 
   return {
     getRoom, addExchange, setExtraction, confirm, dismiss, noteRecall, addManual,
-    sourceOf, sourceTarget,
+    sourceOf, sourceTarget, editNode, deleteNode, setRoomSetting, visit, settingsOf,
     acceptQuest, laterQuest, declineQuest, abandonQuest, starQuest, toggleCond, markQuestStart, finishQuest, seedDemo, roomView, aiCount, context, keyOf, EXPIRE_TURNS,
   };
 })();

@@ -64,6 +64,18 @@
     <span class="status" data-role="save-status" aria-live="polite"></span>
     <button type="button" class="btn primary" id="save">저장</button>
   </div>
+
+  <section class="card" aria-labelledby="usage-title">
+    <h2 id="usage-title">사용 기록</h2>
+    <p class="hint usage-note">기능을 얼마나 썼는지 숫자만 이 브라우저 안에 세요. 대화 내용이나 기억 이름은 담지 않고, 어디로도 보내지 않아요.</p>
+    <p class="usage-rate" data-role="usage-rate"></p>
+    <table class="usage"><tbody data-role="usage-rows"></tbody></table>
+    <div class="row">
+      <button type="button" class="btn ghost" id="usage-export">JSON으로 내보내기</button>
+      <button type="button" class="btn ghost" id="usage-reset">기록 지우기</button>
+      <span class="status" data-role="usage-status" aria-live="polite"></span>
+    </div>
+  </section>
 </main>
 <script src="../src/shared/ns.js"></script>
 <script src="../src/shared/util.js"></script>
@@ -71,6 +83,7 @@
 <script src="../src/shared/settings.js"></script>
 <script src="../src/shared/llm.js"></script>
 <script src="../src/shared/recall.js"></script>
+<script src="../src/shared/usage.js"></script>
 <script src="../src/top/theme.js"></script>
 <script src="options.js"></script>
 </body>

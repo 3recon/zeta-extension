@@ -2,6 +2,7 @@
 (() => {
   if (window !== window.top) return;
   const { MSG, panel, room, store } = ZST;
+  const usage = (k) => { if (ZST.usage) ZST.usage.bump(k); };
 
   const RETRY_MS = 3000;
   const RETRY_MAX = 10;
@@ -28,7 +29,9 @@
   function syncFrame(view = lastView, force = false) {
     const roomId = room.id;
     if (!roomId || !view) return;
-    const nodes = [...view.events, ...view.items].map((n) => ({
+    const st = view.settings || {};
+    const marked = st.enabled !== false && st.underline !== false; // FR-12: 밑줄을 끈 방은 빈 목록을 보낸다
+    const nodes = (marked ? [...view.events, ...view.items] : []).map((n) => ({
       id: n.id, kind: n.kind, name: n.name, aliases: n.aliases || [], summary: n.summary, turn: n.turn,
       place: ZST.recall.placeOf(n, view.events),
       journey: (n.appearances || []).map((a) => ({ emotion: a.emotion.emotion, turn: a.turn })),
@@ -108,6 +111,7 @@
     const roomId = payload.roomId || room.id;
     if (!roomId) return { ok: false, error: 'no-room' };
     const r = await store.addExchange(roomId, payload);
+    if (r.skipped) return { ok: true, skipped: true, aiCount: r.aiCount }; // FR-12: 꺼진 방
     ZST.log('저장', { room: roomId.slice(0, 8), added: r.added, updated: r.updated, regenerated: payload.regenerated });
     if (roomId === room.id) show(r.view);
     refreshStatus();
@@ -119,6 +123,7 @@
   async function onSelectionAdd(payload) {
     const roomId = room.id;
     if (!roomId || !payload || !payload.selection) return { ok: false };
+    if (lastView && lastView.settings && !lastView.settings.enabled) return { ok: false, off: true };
     const m = payload.message || {};
     const ref = { id: m.id, hash: m.hash };
     panel.openDraft(payload.selection, ref);
@@ -154,10 +159,10 @@
       onMessageDone(msg.payload).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
       return true;
     }
-    if (msg.type === MSG.MEMORY_HOVER) { panel.hover(msg.payload.id); return false; }
+    if (msg.type === MSG.MEMORY_HOVER) { panel.hover(msg.payload.id); usage('tooltip_open'); return false; }
     if (msg.type === MSG.SOURCE_REQUEST) { goSource(msg.payload.id); return false; }
     if (msg.type === MSG.RECALL_USED) {
-      if (room.id && msg.payload.ok) store.noteRecall(room.id, msg.payload.id).catch(() => {});
+      if (room.id && msg.payload.ok) { store.noteRecall(room.id, msg.payload.id).catch(() => {}); usage(`recall_${panel.recallStyle()}`); }
       if (!msg.payload.ok) panel.toast('입력창을 찾지 못했어요. 채팅 화면을 한 번 눌러 주세요.', 'error');
       return false;
     }
@@ -202,6 +207,7 @@
     if (r && r.ok) {
       panel.toast('회상 문장을 입력창에 넣었어요. 이어서 지금의 행동을 써 보세요.');
       if (roomId) store.noteRecall(roomId, id).catch(() => {});
+      usage(`recall_${panel.recallStyle()}`);
     } else {
       panel.toast('입력창을 찾지 못했어요. 채팅 화면을 한 번 눌러 주세요.', 'error');
     }
@@ -246,15 +252,37 @@
     if (!roomId || sourceBusy) return;
     const info = await store.sourceOf(roomId, nodeId);
     if (!info) return;
-    if (!info.target) { panel.openSource(info); return; }
+    if (!info.target) { panel.openSource(info); usage('source_popup'); return; }
     sourceBusy = true;
     let r;
     try { r = await ZST.toFrame(MSG.SOURCE_GO, info.target); } catch { r = null; } finally { sourceBusy = false; }
     if (roomId !== room.id) return;
-    if (r && r.ok) panel.toast('원래 대화로 이동했어요. 아래 버튼으로 최신 대화로 돌아올 수 있어요.');
-    else panel.openSource({ ...info, reason: r && r.reason });
+    if (r && r.ok) { panel.toast('원래 대화로 이동했어요. 아래 버튼으로 최신 대화로 돌아올 수 있어요.'); usage('source_found'); }
+    else { panel.openSource({ ...info, reason: r && r.reason }); usage('source_popup'); }
   }
   panel.on('onSource', goSource);
+
+  // FR-11 고치기·지우기
+  panel.on('onEditSave', async (id, patch) => {
+    const out = await act(store.editNode)(id, patch);
+    if (!out) return;
+    if (!out.ok) { panel.toast(out.error || '고치지 못했어요.', 'error'); return; }
+    panel.closeDraft();
+    panel.reveal(id);
+    panel.toast('기억을 고쳤어요. 고친 칸은 자동으로 바뀌지 않아요.');
+  });
+  panel.on('onDelete', async (id) => {
+    const out = await act(store.deleteNode)(id);
+    if (!out || !out.ok) return;
+    panel.closeDraft();
+    panel.toast('기억을 지웠어요. 다시 제안하지 않아요.');
+  });
+
+  // FR-12 채팅방별 켜기·끄기
+  panel.on('onRoomSetting', async (key, value) => {
+    const out = await act(store.setRoomSetting)(key, value);
+    if (out && out.ok && key === 'enabled') panel.toast(value ? '이 채팅방에서 다시 켰어요.' : '이 채팅방에서 껐어요. 대화를 저장하지 않아요.');
+  });
 
   room.onChange(async (id) => {
     panel.setRoom(id);
@@ -264,7 +292,10 @@
     try {
       lastView = null;
       syncKey = '';
-      show(await store.roomView(id));
+      const v = await store.visit(id); // FR-29: 6시간 넘게 지나 다시 들어오면 지난 이야기
+      if (id !== room.id) return;
+      show(v.view);
+      panel.setRecap(v.recap);
       panel.setExtractState(null);
     } catch { /* noop */ }
   });

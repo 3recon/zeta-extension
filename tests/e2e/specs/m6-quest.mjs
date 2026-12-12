@@ -126,7 +126,7 @@ export default [
       const top = await page.evaluate(() => {
         const r = document.getElementById('zst-root').shadowRoot;
         const body = r.querySelector('[data-side="right"] .body');
-        return body.firstElementChild.dataset.role;
+        return [...body.children].find((e) => !e.hidden).dataset.role; // 지난 이야기(FR-29)가 없을 때 맨 위
       });
       assert(top === 'quests-pinned', '고정 영역이 맨 위가 아님', top);
       const room = await readRoom(ctx, ROOMS.A);

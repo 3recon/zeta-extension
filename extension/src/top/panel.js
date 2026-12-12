@@ -24,6 +24,8 @@ ZST.panel = (() => {
     lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
     flag: svg('<path d="M4 22V4a1 1 0 0 1 1-1h11l-2 4 2 4H5"/>'),
     x: svg('<path d="M18 6L6 18M6 6l12 12"/>', 14),
+    edit: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>', 13),
+    gear: svg('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>', 13),
     source: svg('<path d="M7 8h10M7 12h6"/><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/>', 14),
     recall: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>', 14),
     star: svg('<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', 15),
@@ -39,7 +41,7 @@ ZST.panel = (() => {
   };
 
   let host, root, left, right, timer;
-  const state = { tab: 'events', onlyOpen: false, view: null, demo: false, draft: null, toNow: true, recallStyle: 'mix', openQuests: new Set(), seenQuests: new Set() }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
+  const state = { tab: 'events', onlyOpen: false, view: null, demo: false, draft: null, toNow: true, recallStyle: 'mix', openQuests: new Set(), seenQuests: new Set(), roomMenu: false, recap: null }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
   const handlers = {};
 
   // ── DOM 도구 ──────────────────────────────────────────
@@ -73,6 +75,13 @@ ZST.panel = (() => {
     type: 'button', class: 'recall-btn', data: { act: 'recall' }, title: `${node.name} 회상 문장을 입력창에 넣어요`,
     onclick: (e) => { e.stopPropagation(); if (handlers.onRecall) handlers.onRecall(node.id, recallText(node)); },
   }, h('span', { class: 'ico-s', html: ICON.recall }), '회상 넣기');
+  // FR-11 고치기·지우기
+  const editBtn = (node) => h('button', {
+    type: 'button', class: 'edit-btn', data: { act: 'edit' }, title: '고치기·지우기', 'aria-label': `${node.name} 고치기`, html: ICON.edit,
+    onclick: (e) => { e.stopPropagation(); openEdit(node.id); },
+  });
+  const editedTag = (n) => (n.edited && Object.keys(n.edited).length ? h('span', { class: 'edited-tag', title: '손으로 고친 기억이에요. 자동으로 덮어쓰지 않아요.' }, '고침') : null);
+
   // FR-10 원문 보기: 카드 아이콘(툴팁 '원문 보기')
   const sourceBtn = (node) => h('button', {
     type: 'button', class: 'src-btn', data: { act: 'source' }, title: '원문 보기', 'aria-label': `${node.name} 원문 보기`, html: ICON.source,
@@ -109,7 +118,13 @@ ZST.panel = (() => {
           <button type="button" class="tab" role="tab" data-tab="items">물품 <span class="n" data-role="items-n">0</span></button>
         </nav>
         <div class="body" data-role="left-body"></div>
-        <footer class="foot" data-role="room"></footer>
+        <div class="room-off" data-role="room-off" hidden>
+          <div class="empty-title">이 채팅방에서는 꺼져 있어요</div>
+          <div class="empty-desc">대화를 저장하지 않고 밑줄·퀘스트도 보이지 않아요.</div>
+          <button type="button" class="btn sm primary" data-act="room-on">이 방에서 켜기</button>
+        </div>
+        <section class="room-settings" data-role="room-settings" hidden aria-label="이 채팅방 설정"></section>
+        <footer class="foot foot-row"><span class="foot-text" data-role="room"></span><button type="button" class="link" data-act="room-settings" title="이 채팅방에서 켜고 끌 기능" aria-expanded="false">이 방 설정</button></footer>
         <div class="toast" data-role="toast" role="status" aria-live="polite"></div>
       </aside>
       <aside class="panel" data-side="right" hidden aria-label="이야기 잇기">
@@ -118,6 +133,7 @@ ZST.panel = (() => {
           <span class="chip count" data-role="count">0</span>
         </header>
         <div class="body">
+          <section class="recap" data-role="recap" hidden aria-label="지난 이야기"></section>
           <section class="qpin" data-role="quests-pinned" hidden></section>
           <section class="draft" data-role="draft" hidden></section>
           <section data-role="quests" hidden></section>
@@ -134,12 +150,15 @@ ZST.panel = (() => {
           <button type="button" class="link" data-role="options">설정</button>
         </footer>
       </aside>
+      <div class="edge" data-role="edge" hidden></div>
       <div class="overlay" data-role="srcpop" hidden role="dialog" aria-modal="true" aria-label="저장된 원문"></div>
       <div class="overlay" data-role="clear" hidden role="dialog" aria-modal="true" aria-label="퀘스트 클리어"></div>
     `;
     left = root.querySelector('[data-side="left"]');
     right = root.querySelector('[data-side="right"]');
     root.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+    root.querySelector('[data-act="room-settings"]').addEventListener('click', () => { state.roomMenu = !state.roomMenu; renderRoomSettings(); });
+    root.querySelector('[data-act="room-on"]').addEventListener('click', () => { if (handlers.onRoomSetting) handlers.onRoomSetting('enabled', true); });
     // 입력 칸에서 친 키가 제타 페이지 단축키로 새지 않게 한다
     ['keydown', 'keyup', 'keypress'].forEach((t) => root.addEventListener(t, (ev) => {
       if (/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) ev.stopPropagation();
@@ -155,7 +174,7 @@ ZST.panel = (() => {
     const frame = document.querySelector(ZST.SEL.top.chatFrame);
     const r = frame && frame.getBoundingClientRect();
     const active = !!ZST.room.id && r && r.width > 0;
-    if (!active) { left.hidden = true; right.hidden = true; return; }
+    if (!active) { left.hidden = true; right.hidden = true; renderEdge(false); return; }
 
     const gapLeft = r.left - GAP * 2;
     const gapRight = window.innerWidth - r.right - GAP * 2;
@@ -163,6 +182,7 @@ ZST.panel = (() => {
     const show = w >= MIN_W;
     left.hidden = !show;
     right.hidden = !show;
+    renderEdge(!show);
     if (!show) return;
     left.style.width = right.style.width = `${w}px`;
     left.style.left = `${r.left - GAP - w}px`;
@@ -204,8 +224,10 @@ ZST.panel = (() => {
     state.toNow = true;
     state.openQuests = new Set();
     state.seenQuests = new Set();
+    state.roomMenu = false;
+    state.recap = null;
     renderFoot();
-    if (root) { renderLeft(); renderRight(); renderDraft(); renderClear(); }
+    if (root) { renderLeft(); renderRight(); renderDraft(); renderClear(); renderRoomSettings(); renderRecap(); }
     layout();
   };
 
@@ -250,11 +272,12 @@ ZST.panel = (() => {
           h('span', { class: 'turn' }, turns),
           cur ? h('span', { class: 'here' }, '지금 위치') : null),
         h('div', { class: 'ev', vars: { '--emo': emoColor(ev.emotion.emotion) }, title: '채팅 입력창으로 끌어다 놓으면 회상 문장이 들어가요', ...draggableCard(ev) },
-          h('div', { class: 'ev-head' }, h('div', { class: 'ev-name' }, ev.name), h('span', { class: 'card-acts' }, sourceBtn(ev), recallBtn(ev))),
+          h('div', { class: 'ev-head' }, h('div', { class: 'ev-name' }, ev.name), h('span', { class: 'card-acts' }, editBtn(ev), sourceBtn(ev), recallBtn(ev))),
           h('div', { class: 'ev-text' }, ev.summary),
           h('div', { class: 'meta' },
             emoChip(ev.emotion),
             h('span', { class: `st st-${ev.state}` }, ZST.EVENT_STATE.ko[ev.state] || ''),
+            editedTag(ev),
             items.map((it) => h('button', {
               type: 'button', class: 'itemchip', data: { goto: it.id }, title: `물품 도감에서 ${it.name} 보기`,
               onclick: () => reveal(it.id),
@@ -280,7 +303,7 @@ ZST.panel = (() => {
       return h('article', { class: `mem${it.complete ? ' complete' : ''}`, data: { nodeId: it.id, kind: 'item' }, title: '채팅 입력창으로 끌어다 놓으면 회상 문장이 들어가요', ...draggableCard(it) },
         h('div', { class: 'mem-top' },
           h('div', { class: 'ico', html: itemIcon(it.name) }),
-          h('div', { class: 'mem-text' }, h('div', { class: 'nm-row' }, h('div', { class: 'nm' }, it.name), h('span', { class: 'card-acts' }, sourceBtn(it), recallBtn(it))), h('div', { class: 'ctx' }, it.summary))),
+          h('div', { class: 'mem-text' }, h('div', { class: 'nm-row' }, h('div', { class: 'nm' }, it.name), h('span', { class: 'card-acts' }, editBtn(it), sourceBtn(it), recallBtn(it))), h('div', { class: 'ctx' }, it.summary))),
         it.quote ? h('div', { class: 'quote' }, stripQuotes(it.quote)) : null,
         h('div', { class: 'flow', data: { role: 'journey' } },
           it.appearances.length > MAX_JOURNEY ? h('span', { class: 'arrow' }, '…') : null,
@@ -288,7 +311,8 @@ ZST.panel = (() => {
             i ? h('span', { class: 'arrow' }, '→') : null,
             h('span', { class: 'step', title: [a.place, stripQuotes(a.quote)].filter(Boolean).join(' · ') }, emoChip(a.emotion), h('span', { class: 'step-turn' }, `${a.turn}턴`)),
           ]),
-          it.complete ? h('span', { class: 'complete-tag' }, '이야기 완성') : null),
+          it.complete ? h('span', { class: 'complete-tag' }, '이야기 완성') : null,
+          editedTag(it)),
         evs.length ? h('div', { class: 'links' }, h('span', { class: 'links-label' }, '얽힌 사건'),
           evs.map((ev) => h('button', {
             type: 'button', class: 'evchip', data: { goto: ev.id }, title: `사건 노선도에서 ${ev.name} 보기`,
@@ -313,6 +337,10 @@ ZST.panel = (() => {
     turnChip.hidden = !v.turn;
     turnChip.textContent = `${v.turn}턴`;
     const body = $('[data-role="left-body"]');
+    const off = !!(state.view && state.view.settings && !state.view.settings.enabled);
+    $('[data-role="room-off"]').hidden = !off;
+    body.hidden = off;
+    root.querySelector('.tabs').hidden = off;
     const top = body.scrollTop;
     body.dataset.tab = state.tab;
     body.replaceChildren(...[state.tab === 'events' ? eventsView(v) : itemsView(v)].flat());
@@ -441,6 +469,78 @@ ZST.panel = (() => {
     box.querySelector('[data-act="src-ok"]').focus({ preventScroll: true });
   };
 
+
+  // ── 채팅방 설정 (FR-12) ───────────────────────────────
+  const ROOM_OPTS = [
+    ['enabled', '이 방에서 켜기', '끄면 대화를 저장하지 않아요'],
+    ['autoCandidates', '새 기억 후보', '답변마다 사건·물품 후보를 찾아요'],
+    ['underline', '채팅 속 밑줄', '기억한 이름에 밑줄과 사연을 보여 줘요'],
+    ['quests', '퀘스트 제안', '쌓인 기억으로 퀘스트를 제안해요'],
+  ];
+  function renderRoomSettings() {
+    if (!root) return;
+    const box = $('[data-role="room-settings"]');
+    const btn = root.querySelector('[data-act="room-settings"]');
+    btn.setAttribute('aria-expanded', String(state.roomMenu));
+    btn.hidden = !foot.roomId;
+    box.hidden = !state.roomMenu || !foot.roomId;
+    if (box.hidden) return;
+    const st = (state.view && state.view.settings) || { enabled: true, autoCandidates: true, underline: true, quests: true };
+    box.replaceChildren(
+      h('div', { class: 'rs-head' }, h('b', null, '이 채팅방 설정'),
+        h('button', { type: 'button', class: 'x', 'aria-label': '닫기', html: ICON.x, onclick: () => { state.roomMenu = false; renderRoomSettings(); } })),
+      ...ROOM_OPTS.map(([key, label, desc]) => h('button', {
+        type: 'button', class: 'rs-row', role: 'switch', 'aria-checked': String(!!st[key]), data: { key },
+        disabled: key !== 'enabled' && !st.enabled ? true : null,
+        onclick: () => { if (handlers.onRoomSetting) handlers.onRoomSetting(key, !st[key]); },
+      }, h('span', { class: 'rs-text' }, h('span', { class: 'rs-label' }, label), h('span', { class: 'rs-desc' }, desc)), h('i', { class: 'sw' }))));
+  }
+
+  // ── 지난 이야기 (FR-29) ───────────────────────────────
+  const setRecap = (recap) => { state.recap = recap; renderRecap(); };
+  function renderRecap() {
+    if (!root) return;
+    const box = $('[data-role="recap"]');
+    const r = state.recap;
+    box.hidden = !r;
+    if (!r) { box.replaceChildren(); return; }
+    box.replaceChildren(
+      h('div', { class: 'q-k' }, h('span', { class: 'ico-s', html: ICON.timeline }), h('span', { class: 'recap-title' }, `지난 이야기 · ${r.hours >= 24 ? `${Math.floor(r.hours / 24)}일` : `${r.hours}시간`} 만이에요`),
+        h('button', { type: 'button', class: 'x', 'aria-label': '닫기', html: ICON.x, data: { act: 'recap-close' }, onclick: () => setRecap(null) })),
+      h('ol', { class: 'recap-list' }, r.events.map((e) => h('li', {
+        class: 'recap-ev', role: 'button', tabindex: '0', onclick: () => reveal(e.id),
+      }, h('span', { class: 'recap-turn' }, `${e.turn}턴${e.place ? ` · ${e.place}` : ''}`), h('span', null, e.name)))),
+      r.here ? h('div', { class: 'recap-here' }, h('span', { class: 'ico-s', html: ICON.pin }), `지금 위치 · ${r.here}`) : null,
+      ...r.quests.map((q) => h('div', { class: 'recap-q' }, h('span', { class: 'ico-s', html: ICON.star }), `${q.title} ${q.done}/${q.total}`)));
+  }
+
+  // ── 좁은 창: 중요 퀘스트 가장자리 배지 (FR-27) ────────
+  let edgeOn = false;
+  function renderEdge(panelsHidden = edgeOn) {
+    if (!root) return;
+    edgeOn = panelsHidden;
+    const box = $('[data-role="edge"]');
+    const pinned = (state.view && state.view.quests && state.view.quests.pinned) || [];
+    const show = panelsHidden && !!ZST.room.id && pinned.length > 0 && !(state.view.settings && !state.view.settings.enabled);
+    box.hidden = !show;
+    if (!show) { box.replaceChildren(); return; }
+    box.replaceChildren(...pinned.map((q) => {
+      const done = q.conds.filter((c) => c.done).length;
+      return h('div', { class: 'edge-q', tabindex: '0', 'aria-label': `중요 퀘스트 ${q.title} ${done}/${q.conds.length}`, title: q.conds.map((c) => `${c.done ? '✓' : '○'} ${c.text}`).join('\n') },
+        h('span', { class: 'ico-s', html: ICON.star }), h('span', { class: 'edge-title' }, q.title), h('span', { class: 'edge-n' }, `${done}/${q.conds.length}`));
+    }));
+  }
+
+  // ── 고치기 카드 (FR-11) ───────────────────────────────
+  function openEdit(id) {
+    const n = nodeById(id);
+    if (!n) return;
+    state.draft = { status: 'edit', node: n, confirmDelete: false };
+    renderDraft();
+    renderRight();
+    $('[data-role="draft"]').scrollIntoView({ block: 'nearest' });
+  }
+
   // ── 오른쪽: 퀘스트 (FR-25 제안, FR-26 진행, FR-27 고정) ──
   const call = (name, ...args) => (e) => { if (e) e.stopPropagation(); if (handlers[name]) handlers[name](...args); };
   const nodeById = (id) => state.view && [...state.view.events, ...state.view.items].find((n) => n.id === id);
@@ -529,6 +629,7 @@ ZST.panel = (() => {
     if (Q.later.length) parts.push(h('div', { class: 'sec' }, '나중에 볼 퀘스트'), h('ul', { class: 'later-list' }, Q.later.map(laterRow)));
     box.replaceChildren(...parts);
     box.hidden = !parts.length;
+    renderEdge();
     const d = document.documentElement.dataset; // 자동화 검증용
     d.zstQuests = `${Q.pinned.length + Q.active.length}/${Q.offers.length}/${Q.later.length}`;
   }
@@ -608,6 +709,7 @@ ZST.panel = (() => {
     renderLeft();
     renderRight();
     renderClear();
+    renderRoomSettings();
   };
 
   const setExtractState = (st) => {
@@ -644,6 +746,55 @@ ZST.panel = (() => {
     renderRight();
   };
 
+  // FR-11 고치기 카드: 이름·사연·(사건이면)장소·상태·지금 감정. 종류는 바꾸지 않는다. 지우기는 두 번 눌러 확인.
+  function renderEdit(box, d) {
+    const n = d.node;
+    const seg = (field, options, cur, onPick) => h('div', { class: 'seg', role: 'radiogroup', data: { field } }, options.map(([val, label]) => h('button', {
+      type: 'button', role: 'radio', class: 'seg-btn', 'aria-checked': String(val === cur), data: { value: String(val) },
+      onclick: (e) => {
+        e.currentTarget.parentElement.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget)));
+        onPick(val);
+      },
+    }, label)));
+    const v = { state: n.state, emotion: n.emotion.emotion, intensity: n.emotion.intensity };
+    const err = h('div', { class: 'draft-err', data: { role: 'draft-error' }, hidden: !d.error }, d.error || '');
+    const nameInput = h('input', { type: 'text', data: { field: 'name' }, maxlength: '40', value: n.name });
+    const summaryInput = h('textarea', { data: { field: 'summary' }, rows: '3', maxlength: '200' });
+    summaryInput.value = n.summary || '';
+    const placeInput = h('input', { type: 'text', data: { field: 'place' }, maxlength: '30', value: n.place || '', placeholder: '예: 주막' });
+    const emoSelect = h('select', { data: { field: 'emotion' } }, ZST.EMO.keys.map((k) => h('option', { value: k, selected: k === v.emotion }, ZST.EMO.info[k].ko)));
+    emoSelect.addEventListener('change', () => { v.emotion = emoSelect.value; });
+    const del = h('button', {
+      type: 'button', class: `btn sm ghost danger${d.confirmDelete ? ' armed' : ''}`, data: { act: 'delete' },
+      onclick: () => {
+        if (!d.confirmDelete) { d.confirmDelete = true; del.textContent = '정말 지울까요?'; del.classList.add('armed'); return; }
+        if (handlers.onDelete) handlers.onDelete(n.id);
+      },
+    }, d.confirmDelete ? '정말 지울까요?' : '지우기');
+    const save = () => {
+      const name = ZST.norm(nameInput.value);
+      if (!name) { err.hidden = false; err.textContent = '이름을 적어 주세요.'; nameInput.focus(); return; }
+      if (handlers.onEditSave) handlers.onEditSave(n.id, { name, summary: summaryInput.value, place: placeInput.value, state: v.state, emotion: v.emotion, intensity: v.intensity });
+    };
+    box.replaceChildren(
+      h('div', { class: 'draft-head' }, h('span', { class: 'draft-title' }, '기억 고치기'),
+        h('span', { class: 'kind-tag' }, ZST.KIND.ko[n.kind]),
+        h('button', { type: 'button', class: 'x', 'aria-label': '닫기', html: ICON.x, onclick: closeDraft })),
+      err,
+      h('label', { class: 'field' }, h('span', null, '이름'), nameInput),
+      h('label', { class: 'field' }, h('span', null, n.kind === 'item' ? '사연 한 줄' : '무슨 일이 있었나요'), summaryInput),
+      n.kind === 'event' ? h('label', { class: 'field' }, h('span', null, '장소'), placeInput) : null,
+      n.kind === 'event' ? h('div', { class: 'field' }, h('span', null, '상태'), seg('state', ZST.EVENT_STATE.keys.map((k) => [k, ZST.EVENT_STATE.ko[k]]), v.state, (x) => { v.state = x; })) : null,
+      h('div', { class: 'field' }, h('span', null, '지금 감정'),
+        h('div', { class: 'emo-row' }, emoSelect, seg('intensity', [[1, '약'], [2, '중'], [3, '강']], v.intensity, (x) => { v.intensity = x; }))),
+      h('div', { class: 'edit-note' }, '고친 칸은 이야기가 이어져도 자동으로 바뀌지 않아요.'),
+      h('div', { class: 'acts' }, del, h('span', { class: 'grow' }),
+        h('button', { type: 'button', class: 'btn sm ghost', data: { act: 'cancel' }, onclick: closeDraft }, '취소'),
+        h('button', { type: 'button', class: 'btn sm primary', data: { act: 'save' }, onclick: save }, '저장')),
+    );
+    nameInput.focus({ preventScroll: true });
+  }
+
   function renderDraft() {
     if (!root) return;
     const box = $('[data-role="draft"]');
@@ -651,6 +802,7 @@ ZST.panel = (() => {
     box.hidden = !d;
     document.documentElement.dataset.zstDraft = d ? d.status : ''; // 자동화 검증용
     if (!d) { box.replaceChildren(); return; }
+    if (d.status === 'edit') { renderEdit(box, d); return; }
     const src = h('div', { class: 'draft-src' }, `“${d.selection.length > 60 ? `${d.selection.slice(0, 60)}…` : d.selection}”`);
     const headEl = h('div', { class: 'draft-head' }, h('span', { class: 'draft-title' }, '기억하기'),
       h('button', { type: 'button', class: 'x', 'aria-label': '닫기', html: ICON.x, onclick: closeDraft }));
@@ -720,7 +872,7 @@ ZST.panel = (() => {
   };
 
   return {
-    mount, layout, setStatus, setRoom, setSaved, setDemo, render, reveal, pulse, hover, toast, setRecallStyle, recallText, questText, openSource, setExtractState,
+    mount, layout, setStatus, setRoom, setSaved, setDemo, render, reveal, pulse, hover, toast, setRecallStyle, recallText, questText, openSource, setRecap, recallStyle: () => state.recallStyle, setExtractState,
     openDraft, fillDraft, closeDraft, on, onOpenOptions,
   };
 })();

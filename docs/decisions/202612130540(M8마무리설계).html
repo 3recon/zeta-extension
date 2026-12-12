@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · M8 마무리 설계 (2026-12-13 05:40)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff; --danger:#f04438;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.warn { background:rgba(240,68,56,.15); color:#fda29b; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>M8 마무리 — P1 기능(고치기·지우기, 채팅방별 켜기·끄기, 사용 기록, 지난 이야기)</h1>
+  <p class="meta">2026-12-13 05:40 · 이전 기록: 202612130505(M7원문이동설계) · 기준: requirement-v3.md · 브랜치: v3-finish</p>
+
+  <h2>1. 범위</h2>
+  <div class="card"><h3>P1 전체 + FR-27 보완 + 성능 확인</h3>
+    <p>FR-11 고치기·지우기, FR-12 채팅방별 켜기·끄기, FR-19 사용 기록, FR-29 지난 이야기를 만든다. FR-27의 "패널이 숨겨져도 가장자리 배지로 남는다"를 보완하고, 비기능 요건의 밑줄 계산 시간(노드 200개, 메시지당 10ms)을 자동 테스트로 잰다. P2 노드 이미지(FR-13)는 하지 않는다(D78).</p></div>
+
+  <h2>2. 판단</h2>
+  <div class="card"><h3>D73. 고치기는 오른쪽 확인 카드 자리에서 <span class="chip primary">FR-11 · US-14</span></h3>
+    <p>노선도 역·도감 카드에 연필 아이콘(툴팁 '고치기·지우기')을 둔다. 누르면 오른쪽 패널의 직접 기억하기 카드 자리에 '기억 고치기' 카드가 열린다. 이름·사연·(사건이면)장소·상태·지금 감정과 강도를 고친다. 종류(사건↔물품)는 바꾸지 않는다. 등장 기록과 노선이 함께 바뀌어 헷갈리기 때문이다.</p>
+    <p>바꾼 칸만 <code>edited</code>에 남긴다. 같은 기억이 다시 나와 합쳐질 때(FR-08) 그 칸은 덮어쓰지 않고 등장 기록만 쌓는다. 카드에는 작은 '고침' 표시가 붙는다. 이름을 바꾸면 예전 이름을 별칭으로 남겨, 대화에서 예전 이름이 나와도 같은 기억으로 합쳐지고 밑줄도 그려진다. 이미 있는 다른 기억과 이름이 겹치면 저장하지 않고 알린다.</p>
+    <p class="why">감정은 '지금 감정'(마지막 등장 기록)만 고친다. 지난 감정 여정은 그 장면의 기록이라 그대로 둔다.</p></div>
+
+  <div class="card"><h3>D74. 지우기는 두 번 눌러 확인, 다시 제안하지 않음 <span class="chip primary">FR-11</span></h3>
+    <p>고치기 카드의 [지우기]를 한 번 누르면 '정말 지울까요?'로 바뀌고, 한 번 더 눌러야 지운다(창 확인 대화상자 대신 제자리 확인). 지운 기억은 넘긴 후보와 같은 상태(dismissed)가 되어 노선도·도감·밑줄에서 사라지고, 같은 이름이 다시 나와도 후보로 올리지 않는다. 퀘스트 재료나 클리어 기록에서는 이름이 남는다.</p></div>
+
+  <div class="card"><h3>D75. 채팅방 설정은 왼쪽 패널 바닥글의 '이 방 설정' <span class="chip primary">FR-12 · US-13</span></h3>
+    <p>바닥글 오른쪽 [이 방 설정]을 누르면 스위치 4개가 열린다: 이 방에서 켜기, 새 기억 후보, 채팅 속 밑줄, 퀘스트 제안. 값은 방 기록(<code>settings</code>)에 저장해 방마다 다르다. 기본값은 모두 켜짐.</p>
+    <ul>
+      <li>새 기억 후보를 끄면 새 이름은 후보로 올리지 않고, 이미 있는 기억의 다시 등장만 이어 붙인다. 퀘스트 진행 판정도 계속된다.</li>
+      <li>밑줄을 끄면 iframe에 빈 기억 목록을 보낸다(툴팁도 사라짐).</li>
+      <li>퀘스트 제안을 끄면 데모·Claude 제안을 모두 받지 않는다. 진행 중인 퀘스트는 계속 판정한다.</li>
+      <li>이 방에서 끄면 답변을 저장하지 않고 추출도 하지 않는다. 패널에는 "이 채팅방에서는 꺼져 있어요"와 [이 방에서 켜기]만 남는다.</li>
+    </ul>
+    <p class="why">확장 전체를 끄는 것은 크롬 확장 관리에서 할 수 있으므로, 여기서는 "이 방에서는 쓰고 싶지 않다"는 경우(가벼운 잡담방 등)를 풀었다.</p></div>
+
+  <div class="card"><h3>D76. 사용 기록은 숫자만, 날짜별 60일 <span class="chip primary">FR-19 · US-15</span></h3>
+    <p><code>zst:usage</code>에 17종 사건 수를 전체 누계와 날짜별로 센다. 후보 생성/확정/넘김/사라짐, 직접 기억하기, 사연 툴팁 열람, 회상 넣기(혼합·요약·원문), 퀘스트 제안/수락/나중에/거절/포기/클리어, 원문 이동(찾음·저장된 원문)이다. 대화 원문·기억 이름·채팅방 ID는 담지 않는다(테스트로 확인). 옵션 화면 아래에 후보 확정률·회상 넣기 수·항목별 수를 보여 주고, [JSON으로 내보내기]와 [기록 지우기](확인 대화상자)를 둔다.</p>
+    <p class="why">과제 평가에서 "기능이 실제로 쓰이는가"를 보여 줄 근거가 된다. 기기 밖으로 보내지 않는다는 개인정보 요건을 지킨다.</p></div>
+
+  <div class="card"><h3>D77. 지난 이야기: 마지막 활동에서 6시간, 방에 들어올 때 한 번 <span class="chip primary">FR-29</span></h3>
+    <p>방에 들어오면 마지막 방문 시각과 마지막 저장 시각 중 늦은 쪽에서 6시간이 지났는지 본다. 지났고 확정 사건이 있으면 오른쪽 패널 맨 위에 '지난 이야기 · N시간 만이에요' 카드를 띄운다. 내용은 최근 사건 3개(턴·장소·이름, 누르면 노선도의 그 역으로), 지금 위치, 중요 퀘스트(진행 수)다. 저장된 데이터로만 만들고 LLM은 부르지 않는다. 들어온 시각을 바로 남기므로 새로고침하면 다시 뜨지 않는다.</p></div>
+
+  <div class="card"><h3>D78. 좁은 창의 중요 퀘스트 배지, 그리고 P2 보류 <span class="chip">FR-27 · FR-13</span></h3>
+    <p>창이 좁아 패널이 숨겨지면 오른쪽 가장자리에 중요 퀘스트를 작은 탭(★ 0/3)으로 남긴다. 채팅을 가리지 않게 평소에는 접혀 있고, 마우스를 올리면 제목이 펼쳐지며 툴팁으로 조건 목록을 보여 준다.</p>
+    <p>P2 노드 이미지(FR-13)는 하지 않았다. 이미지 생성은 별도 API·비용·콘텐츠 검수가 필요하고, 과제의 핵심 흐름(후보 → 확정 → 밑줄·사연 → 퀘스트 → 클리어)과 거리가 있다. 지금은 종류 아이콘을 쓴다.</p></div>
+
+  <h2>3. 검증</h2>
+  <table>
+    <tr><th>케이스</th><th>확인한 것</th></tr>
+    <tr><td>M8-01</td><td>고치기 카드(종류 없음·상태 있음) → 사연·장소·상태 반영, '고침' 표시, 같은 사건이 다시 나와도 고친 값 유지·등장 기록은 쌓임</td></tr>
+    <tr><td>M8-02</td><td>지우기 두 번 확인 → 도감·밑줄에서 사라지고 다시 제안되지 않음</td></tr>
+    <tr><td>M8-03</td><td>방 설정 4개, 밑줄 끔 → 밑줄 사라짐, 후보·퀘스트 제안 끔 → 제안 없음, 방 끔 → 저장 안 함·안내·다시 켜기, 다른 방은 영향 없음</td></tr>
+    <tr><td>M8-04</td><td>사용 기록에 숫자만(원문 없음), 옵션 화면 확정률·회상 넣기 행, JSON 내보내기 파일 이름, 지우기</td></tr>
+    <tr><td>M8-05</td><td>7시간 뒤 다시 들어오면 지난 이야기(최근 사건 3개·관아·중요 퀘스트 0/3)가 패널 맨 위에, 닫고 새로고침하면 다시 안 뜸</td></tr>
+    <tr><td>M8-06</td><td>700px 창: 패널 숨김 + 오른쪽 가장자리 배지, 넓히면 배지 숨김</td></tr>
+    <tr><td>M8-07</td><td>기억 200개(별칭 포함 400개 이름)에서 밑줄 계산이 메시지당 10ms 미만</td></tr>
+  </table>
+</main>
+</body>
+</html>

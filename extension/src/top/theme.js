@@ -304,13 +304,13 @@ ZST.theme = (() => {
 
     /* 원문 보기 (FR-10) */
     .card-acts { flex: none; display: inline-flex; align-items: center; gap: 4px; }
-    .src-btn {
+    .src-btn, .edit-btn {
       all: unset; cursor: pointer; width: 22px; height: 22px; border-radius: ${t.radiusPill}; display: inline-grid; place-items: center;
       color: ${t.text3}; opacity: .55; transition: opacity .15s ${t.ease}, background .15s ${t.ease};
     }
-    .ev:hover .src-btn, .mem:hover .src-btn, .src-btn:focus-visible { opacity: 1; }
-    .src-btn:hover { background: ${t.elevated}; color: ${t.text}; }
-    .src-btn:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 1px; }
+    .ev:hover .src-btn, .mem:hover .src-btn, .src-btn:focus-visible, .ev:hover .edit-btn, .mem:hover .edit-btn, .edit-btn:focus-visible { opacity: 1; }
+    .src-btn:hover, .edit-btn:hover { background: ${t.elevated}; color: ${t.text}; }
+    .src-btn:focus-visible, .edit-btn:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 1px; }
     .srcpop {
       width: min(400px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow-y: auto; background: ${t.surface};
       border: 1px solid ${t.line}; border-radius: ${t.radiusLg}; padding: 20px; color: ${t.text}; font: 400 14px/1.6 ${t.font}; animation: rise .3s ${t.ease};
@@ -392,6 +392,71 @@ ZST.theme = (() => {
     .seg-btn[aria-checked="true"] { background: ${t.primary}; color: ${t.text}; }
     .seg-btn:focus-visible { outline: 2px solid ${t.accent}; }
     .acts { display: flex; justify-content: flex-end; gap: 6px; }
+
+    /* M8: 고치기·지우기 (FR-11) */
+    .edited-tag { flex: none; height: 18px; padding: 0 6px; border-radius: ${t.radiusPill}; display: inline-flex; align-items: center; background: ${t.elevated}; color: ${t.text3}; font-size: 10px; font-weight: 600; }
+    .kind-tag { height: 20px; padding: 0 8px; border-radius: ${t.radiusPill}; display: inline-flex; align-items: center; background: ${t.accentSoft}; color: ${t.accentText}; font-size: 11px; font-weight: 600; margin-right: auto; }
+    .edit-note { font-size: 11px; color: ${t.text3}; word-break: keep-all; }
+    .acts .grow { flex: 1; }
+    .btn.danger { color: ${t.danger}; }
+    .btn.danger.armed { background: rgba(240, 68, 56, 0.15); }
+
+    /* M8: 채팅방 설정 (FR-12) */
+    .foot-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .room-settings {
+      flex: none; margin: 0 12px 8px; padding: 12px; border-radius: ${t.radiusMd}; background: ${t.bg}; border: 1px solid ${t.line};
+      display: flex; flex-direction: column; gap: 4px; animation: slide .18s ${t.ease};
+    }
+    .rs-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: ${t.text}; margin-bottom: 4px; }
+    .rs-row {
+      all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: ${t.radiusSm};
+    }
+    .rs-row:hover { background: ${t.surface}; }
+    .rs-row:focus-visible { outline: 2px solid ${t.accent}; }
+    .rs-row[disabled] { opacity: .4; cursor: default; }
+    .rs-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+    .rs-label { font-size: 13px; font-weight: 500; color: ${t.text2}; }
+    .rs-desc { font-size: 11px; color: ${t.text3}; word-break: keep-all; }
+    .sw { flex: none; position: relative; width: 30px; height: 18px; border-radius: ${t.radiusPill}; background: ${t.elevated}; transition: background .15s ${t.ease}; }
+    .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: ${t.text}; transition: transform .15s ${t.ease}; }
+    .rs-row[aria-checked="true"] .sw { background: ${t.primary}; }
+    .rs-row[aria-checked="true"] .sw::after { transform: translateX(12px); }
+    .room-off { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px 16px; text-align: center; }
+    .room-off[hidden], .room-settings[hidden], .tabs[hidden], .body[hidden] { display: none; }
+
+    /* M8: 지난 이야기 (FR-29) */
+    .recap {
+      margin-bottom: 12px; padding: 14px; border-radius: ${t.radiusMd}; background: ${t.bg}; border: 1px solid ${t.accentSoft};
+      display: flex; flex-direction: column; gap: 8px; animation: slide .25s ${t.ease};
+    }
+    .recap[hidden] { display: none; }
+    .recap .q-k { display: flex; align-items: center; gap: 6px; color: ${t.accentText}; font-size: 12px; font-weight: 600; }
+    .recap .q-k .recap-title { flex: 1; }
+    .recap-list { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+    .recap-ev { display: flex; flex-direction: column; gap: 1px; padding: 6px 8px; border-radius: ${t.radiusSm}; background: ${t.surface}; cursor: pointer; font-size: 13px; color: ${t.text}; word-break: keep-all; }
+    .recap-ev:hover, .recap-ev:focus-visible { outline: 1px solid ${t.accent}; }
+    .recap-turn { font-size: 11px; color: ${t.text3}; }
+    .recap-here, .recap-q { display: flex; align-items: center; gap: 6px; font-size: 12px; color: ${t.text2}; word-break: keep-all; }
+    .recap-q { color: ${t.accentText}; }
+    .ico-s { display: inline-flex; flex: none; }
+    .ico-s svg { width: 13px; height: 13px; }
+
+    /* M8: 좁은 창의 중요 퀘스트 배지 (FR-27) */
+    .edge {
+      position: fixed; right: 0; top: 96px; z-index: 2147483000; max-width: 220px; pointer-events: auto;
+      display: flex; flex-direction: column; gap: 6px; font-family: ${t.font};
+    }
+    .edge[hidden] { display: none; }
+    .edge-q {
+      display: flex; align-items: center; gap: 6px; padding: 8px 10px 8px 12px; border-radius: ${t.radiusMd} 0 0 ${t.radiusMd};
+      background: ${t.surface}; border: 1px solid ${t.accentSoft}; border-right: none; box-shadow: 0 4px 16px rgba(0, 0, 0, .4);
+      color: ${t.text}; font-size: 12px; font-weight: 500;
+    }
+    .edge-q .ico-s { color: ${t.accentText}; }
+    .edge-q { cursor: default; outline: none; }
+    .edge-title { min-width: 0; max-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; transition: max-width .2s ${t.ease}; }
+    .edge-q:hover .edge-title, .edge-q:focus-visible .edge-title { max-width: 180px; }
+    .edge-n { flex: none; color: ${t.accentText}; font-weight: 600; }
 
     /* 좁은 패널(노트북 창: 채팅 열 480px 옆 약 180~240px) */
     .t-short { display: none; }

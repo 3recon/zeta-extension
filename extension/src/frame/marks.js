@@ -56,8 +56,9 @@ ZST.marks = (() => {
     if (!supported) return;
     const t0 = performance.now();
     entries = [];
+    const roots = matcher ? aiTextRoots() : [];
     if (matcher) {
-      for (const root of aiTextRoots()) {
+      for (const root of roots) {
         const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
         for (let tn = walker.nextNode(); tn; tn = walker.nextNode()) {
           const text = tn.data;
@@ -80,6 +81,10 @@ ZST.marks = (() => {
     stats.marks = entries.length;
     stats.lastMs = ms;
     stats.maxMs = Math.max(stats.maxMs, ms);
+    const d = document.documentElement.dataset; // 자동화 검증용(성능: 메시지당 10ms)
+    d.zstMarkMs = ms.toFixed(3);
+    d.zstMarks = String(entries.length);
+    d.zstMarkMsgs = String(roots.length);
   }
 
   const schedule = () => { if (!recalcTimer) recalcTimer = setTimeout(recalc, RECALC_MS); };
