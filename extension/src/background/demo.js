@@ -35,13 +35,14 @@ ZST.demo = (() => {
     return hit ? hit.name : null;
   };
 
-  const extract = ({ segments, text }) => {
+  // score: 문장(또는 블록) → { emotion, intensity } | null. 기본은 사전, 온디바이스 모델이 있으면 모델 결과(D34)
+  const extract = ({ segments, text }, score = scoreEmotion) => {
     const segs = (segments && segments.length ? segments : [{ speaker: null, text }]).map((s) => ({ speaker: s.speaker || ZST.NARRATOR, text: s.text }));
 
     // 화자별 감정 태그 (FR-14). 한 화자에 여러 블록이면 가장 강한 것.
     const bySpeaker = new Map();
     segs.forEach((s) => {
-      const e = scoreEmotion(s.text);
+      const e = score(s.text);
       if (!e) return;
       const prev = bySpeaker.get(s.speaker);
       if (!prev || e.intensity > prev.intensity) bySpeaker.set(s.speaker, { speaker: s.speaker, ...e });
@@ -55,7 +56,7 @@ ZST.demo = (() => {
       for (const [si, s] of segs.entries()) {
         const sent = sentences(s.text).find((x) => [entry.name, ...entry.aliases].some((w) => wordRe(w).test(x)));
         if (!sent) continue;
-        const own = scoreEmotion(sent);
+        const own = score(sent);
         const e = own || bySpeaker.get(s.speaker) || emotions[0];
         // 문장 자체에 감정이 없으면 장면(블록)의 감정을 빌리되, 그 감정을 문장 속 인물에게 씌우지 않는다
         const actor = s.speaker !== ZST.NARRATOR ? s.speaker : own ? actorIn(sent) : null;

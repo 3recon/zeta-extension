@@ -15,7 +15,7 @@
   <section class="card" aria-labelledby="mode-title">
     <h2 id="mode-title">추출 방식</h2>
     <div class="seg" role="radiogroup" aria-label="추출 방식">
-      <button type="button" role="radio" class="seg-btn" data-mode="demo" aria-checked="true">데모 모드</button>
+      <button type="button" role="radio" class="seg-btn" data-mode="demo" aria-checked="true">기본 (키 없이)</button>
       <button type="button" role="radio" class="seg-btn" data-mode="claude" aria-checked="false">Claude API</button>
     </div>
     <p class="hint" data-role="mode-hint"></p>
@@ -36,7 +36,7 @@
     </label>
 
     <div class="consent">
-      <p class="consent-text">Claude API를 쓰면 새 AI 답변이 끝날 때마다 <strong>그 답변과 직전 내 메시지</strong>, 이미 저장한 노드 이름이 Anthropic API로 전송돼요. 데모 모드에서는 아무것도 전송하지 않아요.</p>
+      <p class="consent-text">Claude API를 쓰면 새 AI 답변이 끝날 때마다 <strong>그 답변과 직전 내 메시지</strong>, 이미 저장한 노드 이름이 Anthropic API로 전송돼요. 기본 모드에서는 아무것도 전송하지 않아요.</p>
       <label class="check">
         <input type="checkbox" id="consent">
         <span>위 내용을 확인했고, 대화 일부를 전송하는 데 동의해요.</span>

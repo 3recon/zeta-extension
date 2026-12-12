@@ -3,6 +3,7 @@
 importScripts(
   '/src/shared/ns.js', '/src/shared/util.js', '/src/shared/protocol.js', '/src/shared/emotions.js',
   '/src/shared/settings.js', '/src/shared/llm.js', '/src/demo/lexicon.js', '/src/background/demo.js', '/src/background/extract.js',
+  '/src/background/emotion-model.js',
 );
 
 const frameKey = (tabId) => `chatFrame:${tabId}`;
@@ -53,6 +54,8 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .set({ [frameKey(tabId)]: sender.frameId })
       .then(() => relayToTop(tabId, { type: ZST.MSG.FRAME_CONNECTED, payload: { frameId: sender.frameId } }))
       .then(() => sendResponse({ ok: true }));
+    // 채팅방에 들어오면 감정 모델을 미리 띄워 첫 답변에서 로딩 시간이 생기지 않게 한다
+    ZST.settings.get().then((s) => { if (s.mode !== 'claude') ZST.emotionModel.warm(); });
     return true;
   }
 

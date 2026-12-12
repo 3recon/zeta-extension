@@ -51,7 +51,7 @@
   const $ = (s) => document.querySelector(s);
   const state = { mode: 'demo' };
   const HINT = {
-    demo: 'API 키 없이 미리 준비한 사전으로 후보와 감정을 찾아요. 대화는 어디로도 전송되지 않아요.',
+    demo: 'API 키 없이 이 컴퓨터 안에서 찾아요. 감정은 확장에 들어 있는 작은 분류 모델이, 후보는 사전이 찾아요. 대화는 어디로도 전송되지 않아요.',
     claude: '새 AI 답변마다 Claude를 한 번 불러 후보 0~3개와 화자별 감정을 찾아요. API 사용료는 내 키로 청구돼요.',
   };
 
@@ -90,7 +90,7 @@
       consent,
       consentAt: consent ? prev.consentAt || new Date().toISOString() : null,
     });
-    say('[data-role="save-status"]', state.mode === 'claude' ? '저장했어요. 다음 AI 답변부터 Claude로 찾아요.' : '저장했어요. 데모 모드로 찾아요.', 'ok');
+    say('[data-role="save-status"]', state.mode === 'claude' ? '저장했어요. 다음 AI 답변부터 Claude로 찾아요.' : '저장했어요. 기본 모드(키 없이)로 찾아요.', 'ok');
   }
 
   async function test() {

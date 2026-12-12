@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · 지도·사건 보기 추가와 감정 모델 보류 (2026-12-13 01:15)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff; --danger:#f04438;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.warn { background:rgba(240,68,56,.15); color:#fda29b; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>지도·사건 보기 추가와 감정 모델 보류</h1>
+  <p class="meta">2026-12-13 01:15 · 이전 기록: 202612120415(감정분류재학습결과와0.9기준미달) · 문서: requirement-v2.md · 관련: FR-02, FR-05, FR-14, FR-17~FR-21, US-11~US-13</p>
+
+  <h2>1. 배경</h2>
+  <div class="card"><h3>과제가 겨냥하는 직무를 기준으로 우선순위를 다시 잡는다</h3>
+    <p>이 과제는 zeta 플러그인 팀(퀘스트·지도·BGM처럼 채팅 이상의 경험을 만드는 팀) Product Engineer 지원용이다. 공고는 이력서보다 사전 과제를 보며, 다음을 평가한다.</p>
+    <p>· 이런 기능이 있으면 더 재밌겠다는 기획<br>· 왜 필요한지 설명하는 능력<br>· AI 코드를 읽고 고쳐 출시 품질로 만드는 능력<br>· 사용 데이터로 다음 행동을 정하는 능력</p>
+    <p>ML 정확도는 평가 항목에 없다.</p></div>
+
+  <h2>2. 판단</h2>
+  <div class="card"><h3>D38. 온디바이스 감정 모델 학습을 중단하고 P2 보류로 내린다 <span class="chip warn">FR-21</span></h3>
+    <p>Claude로 학습 데이터를 만드는 계획(시험 생성 500문장 → 1만 문장)은 실행 전에 취소했다. API 호출과 비용은 발생하지 않았다.</p>
+    <p>감정 태그는 지금처럼 두 경로로 붙인다. API 키가 있으면 노드 추출과 같은 LLM 호출에서 받고(FR-14), 없으면 데모 모드의 고정 태그를 쓴다. 이미 만든 offscreen·ONNX 실행 코드는 지우지 않고, 모델 파일 없이 꺼진 상태로 둔다.</p>
+    <p class="why">0.9를 넘기려면 데이터 생성·재학습·양자화 수정에 며칠이 더 든다. 그런데 시연에서는 0.75와 0.9의 차이가 거의 드러나지 않는다. 같은 시간을 P0 시연 흐름에 쓰는 편이 평가에 직접 닿는다.</p></div>
+
+  <div class="card"><h3>D39. 지도·사건은 새 노드 종류가 아니라 같은 노드의 다른 보기로 만든다 <span class="chip primary">FR-05 · FR-17 · FR-18</span></h3>
+    <p>노드에는 이미 종류(사물/장소/인물/사건)가 있다. 저장 구조는 하나로 두고, 왼쪽 패널에 '타임라인 / 지도 / 사건' 탭을 둔다. 오른쪽 패널은 제안 노드 그대로다(D6). 재주입·원문 이동은 세 탭에서 똑같이 동작한다.</p>
+    <p class="why">requirement.md가 정의한 문제는 "AI가 장소, 하던 행동, 앞선 내용을 잊는다"이다. 세 탭이 이 세 가지에 하나씩 대응한다. 노드를 따로 만들면 병합·저장·재주입 코드가 둘로 갈라지고, 사물 단서가 빠질 위험도 있다.</p></div>
+
+  <div class="card"><h3>D40. 지도는 좌표 없는 이동 경로도로 그린다 <span class="chip primary">FR-17</span></h3>
+    <p>장소 카드를 처음 방문한 순서로 잇는다. 현재 위치는 가장 최근에 <code>current</code>가 참이었던 장소이고, 없으면 가장 최근 장소다. 장소 카드에는 그곳의 사건 수를 배지로 붙인다.</p>
+    <p class="why">LLM이 지어낸 좌표는 일관성이 없어 화면이 매번 흔들린다. 순서만 쓰면 결정적이고 테스트하기 쉽다.</p></div>
+
+  <div class="card"><h3>D41. 사건 상태는 LLM이 제안하고, 사용자가 손댄 상태가 이긴다 <span class="chip primary">FR-18</span></h3>
+    <p>추출 JSON에 사건의 <code>status</code>(진행 중/해결됨)와 <code>place</code>를 같은 호출로 받는다. 이후 같은 이름의 사건이 '해결됨'으로 오면 상태를 바꾸고 알린다. 사용자가 버튼으로 바꾼 상태는 자동으로 덮어쓰지 않는다.</p>
+    <p class="why">"해결됐다"는 판단은 LLM이 틀리기 쉽다. 메시지당 LLM 호출 1회 제약(비기능 요구)도 지킨다.</p></div>
+
+  <div class="card"><h3>D42. 우선순위</h3>
+    <p>P0(M4): 지도 보기, 사건 기록, FR-02 추가 필드. 데모 데이터에 장소 2곳 이상과 진행 중·해결됨 사건을 넣어, 키 없이도 두 탭을 시연한다.</p>
+    <p>P1(M7): 사용 기록(FR-19)과 지금 상황 넣기(FR-20).</p>
+    <p class="why">사용 기록은 공고의 "사용 데이터를 보고 다음 액션을 정한다"에 대응한다. 기기 밖으로 보내지 않고, 대화 원문도 담지 않는다. 지금 상황 넣기는 장면 전체를 잊는 경우를 버튼 하나로 해결하지만, P0 흐름 없이도 시연은 성립하므로 P1로 둔다.</p></div>
+
+  <h2>3. 문서</h2>
+  <table>
+    <tr><th>문서</th><th>내용</th></tr>
+    <tr><td><code>docs/requirement-v2.md</code> (새 파일)</td><td>개정판. US-11~US-13과 FR-17~FR-21을 추가하고 FR-02·05·06·08·14·16을 보완했다. 단계 열, 데모 데이터·성능·디자인 비기능 요구, 시연 시나리오를 갱신했다.</td></tr>
+    <tr><td><code>docs/requirement.md</code></td><td>원본 그대로 둔다(사용자 지시).</td></tr>
+    <tr><td><code>CLAUDE.md</code></td><td>변경하지 않았다. M4 범위(FR-17, FR-18)는 requirement-v2.md를 따른다.</td></tr>
+  </table>
+</main>
+</body>
+</html>

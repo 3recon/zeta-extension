@@ -164,7 +164,7 @@ ZST.panel = (() => {
     if (!st) box.textContent = '';
     else if (st.state === 'running') box.textContent = '후보를 찾는 중이에요…';
     else if (st.state === 'error') box.textContent = `추출 실패 · ${st.error}`;
-    else box.textContent = `${st.source === 'claude' ? 'Claude' : '데모 모드'} · 후보 ${st.count}개 찾음`;
+    else box.textContent = `${{ claude: 'Claude', local: '온디바이스' }[st.source] || '사전'} · 후보 ${st.count}개 찾음`;
     document.documentElement.dataset.zstExtract = st ? st.state : ''; // 자동화 검증용
   };
 

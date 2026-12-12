@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · 온디바이스 감정 분류 모델과 라이선스 (2026-12-12 00:07)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff; --danger:#f04438;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.warn { background:rgba(240,68,56,.15); color:#fda29b; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>판단 기록 — M3 추출·감정 태깅 설계</h1>
+  <h1>판단 기록 — 온디바이스 감정 분류 모델과 라이선스</h1>
+  <div class="meta">2026-12-12 00:07 · 작성 Claude · 대상 FR-14(감정 분류 태깅), 비기능(데모 모드·개인정보) · 착수 시점 M7(P0 완료 후)</div>
+
+  <h2>1. 전제 — "배포하지 않음"의 범위</h2>
+  <div class="card"><h3>D29. 웹스토어 배포는 없지만 제출은 "복제본 전달"로 보고 라이선스 의무를 지킨다</h3>
+    <p>MIT·Apache-2.0·CC BY-SA의 의무(저작권 고지, 라이선스 사본, 변경 고지, 동일 조건)는 대부분 "배포할 때" 생긴다. 웹스토어에 올리지 않아도 면접관에게 저장소나 zip을 넘기는 것은 복제본 전달이다.</p>
+    <p class="why">그래서 의무가 가벼운 퍼미시브 라이선스(MIT·Apache-2.0)만 쓰고, <code>THIRD_PARTY_NOTICES.md</code>와 모델 폴더의 LICENSE 사본을 함께 넣는다. 동일 조건 의무가 있는 CC BY-SA 자료는 쓰지 않는다.</p></div>
+
+  <h2>2. 확인한 라이선스 (2026-12-12, Hugging Face·GitHub API와 원문)</h2>
+  <table>
+    <tr><th>구분</th><th>후보</th><th>라이선스</th><th>판단</th></tr>
+    <tr><td>사전학습 모델</td><td><code>monologg/koelectra-small-v3-discriminator</code> (약 14M 파라미터, 56MB → int8 약 15MB)</td><td>Apache-2.0 (GitHub 저장소 기준. HF 카드에는 표기 없음)</td><td><span class="chip primary">채택</span> 확장에 넣을 수 있는 크기</td></tr>
+    <tr><td></td><td><code>beomi/KcELECTRA-base(-v2022)</code> (약 109M)</td><td>MIT</td><td>대안. 댓글 말투에 강하지만 int8도 약 110MB라 확장에 넣기 무거움</td></tr>
+    <tr><td></td><td><code>klue/roberta-small·base</code>, <code>klue/bert-base</code></td><td>CC BY-SA 4.0 (KLUE 저장소)</td><td><span class="chip warn">제외</span> 동일 조건 의무가 학습한 가중치에 미치는지 불분명</td></tr>
+    <tr><td></td><td><code>intfloat/multilingual-e5-small</code>, <code>xlm-roberta-base</code></td><td>MIT</td><td>대안(다국어, 한국어 전용보다 큼)</td></tr>
+    <tr><td>학습 데이터</td><td><code>searle-j/KOTE</code> 한국어 온라인 댓글 5만 개, 44개 감정 다중 라벨, 평가자 5명</td><td>MIT (Copyright 2022 Jeon Duyoung)</td><td><span class="chip primary">채택</span> 고지만 하면 됨. 논문 인용 권장</td></tr>
+    <tr><td></td><td>KLUE(NER 등)</td><td>CC BY-SA 4.0</td><td><span class="chip warn">제외</span> 위와 같은 이유</td></tr>
+    <tr><td></td><td>GoEmotions(영어)</td><td>Apache-2.0</td><td>보조 후보(번역 필요해서 보류)</td></tr>
+    <tr><td></td><td>Claude가 단 라벨(증류)</td><td>Anthropic 상용 약관 D.4: "경쟁하는 AI 모델 학습" 금지</td><td><span class="chip warn">보류</span> 좁은 분류기는 경쟁 모델이 아니라고 읽을 수 있지만 "competing"이 정의되지 않았고, 개인 계정이면 소비자 약관이 적용될 수 있음. 평가셋 검수 보조로만 쓰고 학습 라벨로는 쓰지 않음</td></tr>
+    <tr><td>실행</td><td><code>transformers.js</code> / <code>onnxruntime-web</code></td><td>Apache-2.0 / MIT</td><td><span class="chip primary">채택</span></td></tr>
+    <tr><td>학습 도구</td><td>transformers, optimum / PyTorch</td><td>Apache-2.0 / BSD 계열</td><td>로컬에서만 쓰고 확장에는 넣지 않음</td></tr>
+  </table>
+
+  <h2>3. 설계</h2>
+  <div class="card"><h3>D30. 감정만 모델로 분류하고, 노드(개체) 추출은 시나리오 대본 + 사전을 유지한다</h3>
+    <p>감정은 KOTE라는 퍼미시브 데이터가 있고 효과도 가장 크다. 사물·사건 개체 인식에는 퍼미시브 한국어 데이터가 없다(KLUE-NER은 CC BY-SA).</p></div>
+  <div class="card"><h3>D31. KOTE 44개 라벨을 플루치크 8종으로 매핑하고, 강도는 평가자 합의도로 만든다</h3>
+    <p>예: 기쁨·즐거움/신남·행복·뿌듯함·흐뭇함 → 기쁨, 안심/신뢰·고마움·존경·아껴주는 → 신뢰, 공포/무서움·불안/걱정 → 두려움, 놀람·경악·신기함/관심·당황/난처 → 놀람, 슬픔·서러움·절망·안타까움/실망 → 슬픔, 역겨움/징그러움·증오/혐오·한심함 → 혐오, 화남/분노·짜증·불평/불만 → 분노, 기대감·비장함 → 기대. 기준이 애매한 라벨(어이없음·귀찮음 등)은 버린다.</p>
+    <p>강도: 그 감정을 고른 평가자 수 1~2 → 1, 3~4 → 2, 5 → 3. 모델은 8개 감정 확률을 내고, 확률 구간을 강도로 바꾼다.</p></div>
+  <div class="card"><h3>D32. 문장 단위로 분류한 뒤 화자별로 모은다</h3>
+    <p>지금 데모 추출기의 화자 분리(서술/대사 블록)를 그대로 쓰고, 화자별 가장 강한 감정을 남긴다. 확률이 기준 아래면 "감정 없음"으로 두고 재주입 문장에서 감정을 뺀다.</p></div>
+  <div class="card"><h3>D33. 실행은 offscreen 문서에서, 모델 파일은 확장 폴더에 넣는다</h3>
+    <p>WASM에는 <code>'wasm-unsafe-eval'</code> CSP가 필요하고, 지금 서비스 워커는 classic 스크립트다. 그래서 offscreen 문서에서 transformers.js를 돌리고 서비스 워커가 메시지로 부른다. 모델을 실행 중에 내려받지 않아 키·네트워크 없이 동작한다.</p></div>
+  <div class="card"><h3>D34. 추출 방식은 세 가지로 둔다</h3>
+    <p>기본: 온디바이스(감정 모델 + 대본/사전 개체). 선택: Claude API. 대비: 모델을 못 불러오면 지금의 사전 방식으로 내려간다.</p></div>
+  <div class="card"><h3>D35. 평가 기준을 먼저 정한다</h3>
+    <p>KOTE 테스트셋(댓글 영역)과 별도로, 롤플레잉 문장 100~200개를 직접 라벨링한 소규모 평가셋을 만든다. 사전 방식보다 8종 감정 macro-F1이 확실히 높을 때만 기본값으로 바꾼다. 댓글 데이터와 롤플레잉 서술은 말투가 달라서 이 검증이 필요하다.</p></div>
+
+  <h2>4. 순서</h2>
+  <table>
+    <tr><th>단계</th><th>내용</th></tr>
+    <tr><td>지금</td><td>P0 먼저 진행(M4 제안 확정·타임라인, M5 재주입, M6 원문 이동)</td></tr>
+    <tr><td>M7-1</td><td><code>training/</code>: KOTE 받기 → 8종 매핑 → KoELECTRA-small 미세조정(로컬 GPU 또는 CPU 몇 시간) → 평가 → ONNX int8 변환</td></tr>
+    <tr><td>M7-2</td><td>확장에 offscreen 실행기 연결, 옵션 화면에 "온디바이스" 모드, 고지 파일, E2E 테스트</td></tr>
+  </table>
+</main>
+</body>
+</html>

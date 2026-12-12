@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · 감정 분류 재학습 결과와 0.9 기준 미달 (2026-12-12 04:15)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff; --danger:#f04438;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.warn { background:rgba(240,68,56,.15); color:#fda29b; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>감정 분류 재학습 결과와 0.9 기준 미달</h1>
+  <p class="meta">2026-12-12 04:15 · 이전 기록: 202612120007(온디바이스감정분류모델과라이선스) · 관련: FR-14</p>
+
+  <h2>1. 사용자 기준</h2>
+  <div class="card"><h3>D36. 손으로 쓴 평가셋 정답률 0.9 이상, 크롬에서 1초 이내</h3>
+    <p>사용자 지시: "검증 후에 결과가 0.9 미만이면 오픈소스 데이터셋을 구해 재학습하거나 한국어 모델을 쓴다." 평가셋은 <code>training/eval/roleplay.jsonl</code>(사극 90문장)과 <code>roleplay2.jsonl</code>(여러 장르 110문장)이다. 학습과 기준 선택에는 쓰지 않는다.</p></div>
+
+  <h2>2. 추가로 찾은 데이터 (2026-12-12 확인)</h2>
+  <table>
+    <tr><th>데이터</th><th>내용</th><th>라이선스</th><th>사용</th></tr>
+    <tr><td>Kang 2026 고소설 감정 (Zenodo 23315786)</td><td>《소현성록》·《소씨삼대록》 현대어역 20,708문장, 18감정, 판정 3~8개 + 합의</td><td>CC BY 4.0</td><td>사용</td></tr>
+    <tr><td>KPoEM (AKS-DHLAB)</td><td>현대시 7,007줄, KOTE 44라벨, 평가자 5명</td><td>MIT</td><td>사용</td></tr>
+    <tr><td>kor-diary-emotion_v2 (LimYeri)</td><td>일기체 37,376개, 대표 감정 8종. GPT-4o-mini로 생성</td><td>MIT</td><td>2만 개 사용</td></tr>
+    <tr><td>GoEmotions-Korean</td><td>레딧 댓글을 구글 번역기로 옮김. 작성자가 품질이 나쁘다고 밝힘</td><td>Apache-2.0</td><td>제외</td></tr>
+    <tr><td>KoED</td><td>공감 대화</td><td>CC BY-NC 4.0</td><td>제외(비상업)</td></tr>
+    <tr><td>KD-EmoR, KMRE, EmoNSMC</td><td>드라마 대본·영화평</td><td>내려받을 곳 또는 라이선스를 확인하지 못함</td><td>제외</td></tr>
+    <tr><td>AI Hub 감정 대화 데이터</td><td>대화 문장</td><td>신청 필요(내국인)</td><td>사용자 신청 없이는 못 씀</td></tr>
+  </table>
+
+  <h2>3. 결과</h2>
+  <table>
+    <tr><th>시도</th><th>평가셋1 (사극)</th><th>평가셋2 (여러 장르)</th><th>속도·크기</th></tr>
+    <tr><td>KoELECTRA-small + KOTE</td><td>0.44</td><td>—</td><td>문장 10개 49ms · 15MB</td></tr>
+    <tr><td>KoELECTRA-small + KOTE + 고소설</td><td>0.50</td><td>0.33</td><td>54ms · 15MB</td></tr>
+    <tr><td>KoELECTRA-base + KOTE + 고소설 + 시 + 일기 (fp32)</td><td>0.65</td><td>0.47</td><td>—</td></tr>
+    <tr><td>같은 모델 int8</td><td>0.31</td><td>0.18</td><td>323ms · 114MB (양자화로 망가짐)</td></tr>
+    <tr><td><b>상한 확인:</b> Kanana-1.5-8B-Instruct (Apache-2.0) 제로샷</td><td>0.79 (없음 포함 0.81)</td><td>0.73 (없음 포함 0.76)</td><td>T4 GPU에서 200문장 67초 → 크롬 불가</td></tr>
+  </table>
+  <p class="why">수치는 감정 문장의 top-1 정답률이다. Colab CPU 1스레드 기준 속도.</p>
+
+  <div class="card"><h3>D37. 0.9 기준은 지금 구한 데이터·모델로는 넘을 수 없다고 판단한다</h3>
+    <p>공개된 한국어 LLM 중 큰 편인 Kanana-8B도 0.73~0.79에 그친다. 작은 분류기는 이 모델을 선생으로 써도 선생보다 높아지기 어렵다. 틀린 문장의 상당수는 정답이 하나로 정해지지 않는다. 예: "자네 덕분에 일이 술술 풀렸네"(기쁨/신뢰), "문을 열자 죽은 줄 알았던 김 진사가 서 있었다"(놀람/두려움), "가게 문을 닫는 날 주인은 간판을 오래도록 쓰다듬었다"(슬픔/신뢰). 평가셋은 한 사람(Claude)이 단일 정답으로 쓴 것이라, 사람끼리도 0.9 일치는 어렵다.</p>
+    <p class="why">그래서 이 모델은 아직 확장에 넣지 않는다. 다음 중 하나를 사용자가 정한다: ① 평가셋에 허용 정답(복수 감정)을 넣고 기준을 다시 정함 ② Claude로 학습 데이터 생성(약관 D.4 해석 필요) ③ 키 없는 모드는 사전 방식을 유지하고, 감정 품질은 Claude 모드에 맡김.</p></div>
+</main>
+</body>
+</html>

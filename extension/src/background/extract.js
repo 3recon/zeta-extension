@@ -53,7 +53,27 @@ ZST.extractCore = (() => {
       const raw = await ZST.llm.extract({ apiKey: s.apiKey, model: s.model, input });
       return { source: 'claude', model: raw.model || s.model, ...normalize(raw, input) };
     }
-    return { source: 'demo', ...normalize(ZST.demo.extract(input), input) };
+    // 키 없음(기본): 노드는 사전, 감정은 온디바이스 모델(D34). 모델을 못 쓰면 사전 감정으로 내려간다.
+    const scored = await modelScorer(input).catch(() => null);
+    const raw = ZST.demo.extract(input, scored ? scored.score : undefined);
+    return { source: scored ? 'local' : 'demo', modelMs: scored ? Math.round(scored.ms) : undefined, ...normalize(raw, input) };
+  }
+
+  // 답변의 모든 문장을 한 번에 분류하고, 블록·문장 단위 감정 판정 함수를 돌려준다
+  async function modelScorer({ segments, text }) {
+    if (!ZST.emotionModel) return null;
+    const blocks = (segments && segments.length ? segments.map((s) => s.text) : [text]).filter(Boolean);
+    const sents = blocks.flatMap((b) => ZST.demo.sentences(b));
+    const { map, ms } = await ZST.emotionModel.classify(sents);
+    const score = (t) => {
+      let best = null;
+      for (const s of ZST.demo.sentences(t)) {
+        const e = map.has(s) ? map.get(s) : null;
+        if (e && (!best || e.p > best.p)) best = e;
+      }
+      return best && { emotion: best.emotion, intensity: best.intensity };
+    };
+    return { score, ms };
   }
 
   return { run, normalize, fixQuote };

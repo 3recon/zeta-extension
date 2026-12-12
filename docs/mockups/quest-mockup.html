@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>목업 · 기억에서 자라나는 퀘스트</title>
+<style>
+  :root {
+    --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent:#7c67ff;
+    --accent-text:#a799ff; --accent-soft:rgba(124,103,255,.15); --danger:#f04438; --success:#34d399;
+    --text:#fff; --text2:rgba(255,255,255,.7); --text3:rgba(255,255,255,.5); --muted:#595b63;
+    --line:rgba(255,255,255,.05); --line2:rgba(255,255,255,.1);
+    --joy:#f5c84c; --trust:#8fd16a; --fear:#3fbf8f; --surprise:#46b3e6; --sadness:#6b8cff;
+    --disgust:#b77ee0; --anger:#f05f5f; --anticipation:#f59a4c;
+    --ease:cubic-bezier(.4,0,.2,1);
+  }
+  * { box-sizing:border-box; }
+  html, body { margin:0; height:100%; }
+  body { background:var(--bg); color:var(--text); font:400 14px/1.5 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; letter-spacing:-.01em; overflow:hidden; }
+  button { font:inherit; color:inherit; }
+
+  /* 목업 안내 바 */
+  .guide { position:fixed; top:0; left:0; right:0; height:52px; z-index:20; display:flex; align-items:center; gap:12px; padding:0 20px;
+           background:rgba(21,21,22,.92); border-bottom:1px solid var(--line2); backdrop-filter:blur(8px); }
+  .guide .tag { flex:none; height:24px; padding:0 10px; border-radius:9999px; display:inline-flex; align-items:center; background:var(--accent-soft); color:var(--accent-text); font-size:12px; font-weight:600; }
+  .guide .msg { flex:1; min-width:0; font-size:13px; color:var(--text2); word-break:keep-all; }
+  .guide .steps { display:flex; gap:4px; }
+  .guide .steps i { width:6px; height:6px; border-radius:50%; background:var(--elevated); }
+  .guide .steps i.on { background:var(--accent-text); }
+  .btn { all:unset; cursor:pointer; height:32px; padding:0 14px; border-radius:9999px; display:inline-flex; align-items:center; justify-content:center; gap:6px;
+         font-size:13px; font-weight:600; background:var(--elevated); color:var(--text); transition:filter .15s var(--ease); white-space:nowrap; }
+  .btn:hover { filter:brightness(1.15); }
+  .btn.primary { background:var(--primary); }
+  .btn.sm { height:28px; padding:0 12px; font-size:12px; }
+  .btn.ghost { background:transparent; color:var(--text3); }
+
+  /* 무대: 제타 화면 흉내 */
+  .stage { position:absolute; top:52px; bottom:0; left:50%; transform:translateX(-50%); width:1120px; display:flex; gap:16px; padding:12px 0; }
+  .panel { width:300px; flex:none; display:flex; flex-direction:column; background:var(--surface); border:1px solid var(--line); border-radius:16px; overflow:hidden; }
+  .head { flex:none; height:52px; padding:0 12px 0 16px; display:flex; align-items:center; gap:8px; border-bottom:1px solid var(--line); }
+  .title { flex:1; font-size:15px; font-weight:600; }
+  .chip { flex:none; height:24px; padding:0 10px; border-radius:9999px; display:inline-flex; align-items:center; gap:6px; background:var(--elevated); color:var(--text2); font-size:12px; font-weight:500; white-space:nowrap; }
+  .chip.accent { background:var(--accent-soft); color:var(--accent-text); }
+  .tabs { flex:none; display:flex; gap:6px; padding:10px 12px; border-bottom:1px solid var(--line); }
+  .tab { all:unset; cursor:pointer; height:30px; padding:0 14px; border-radius:9999px; font-size:13px; font-weight:600; color:var(--text3); display:inline-flex; align-items:center; gap:6px; }
+  .tab.on { background:var(--primary); color:#fff; }
+  .tab .n { font-size:11px; opacity:.8; }
+  .body { flex:1; min-height:0; overflow-y:auto; padding:14px 14px 20px; }
+  .body::-webkit-scrollbar { width:6px; } .body::-webkit-scrollbar-thumb { background:var(--elevated); border-radius:3px; }
+
+  /* 채팅 열 */
+  .chat { flex:1; min-width:0; max-width:480px; margin:0 auto; display:flex; flex-direction:column; background:#1a1a1b; border-radius:16px; border:1px solid var(--line); overflow:hidden; }
+  .chat-head { flex:none; height:52px; display:flex; align-items:center; gap:10px; padding:0 16px; border-bottom:1px solid var(--line); }
+  .avatar { width:30px; height:30px; border-radius:50%; background:linear-gradient(135deg,#5b4a3a,#2c241d); display:grid; place-items:center; font-size:12px; font-weight:700; color:#e8d5b5; }
+  .chat-title { font-weight:600; font-size:15px; }
+  .chat-sub { font-size:12px; color:var(--text3); }
+  .msgs { flex:1; min-height:0; overflow-y:auto; padding:16px; display:flex; flex-direction:column; gap:14px; }
+  .msg-ai { align-self:flex-start; max-width:92%; }
+  .msg-ai .who { font-size:12px; color:var(--text3); margin-bottom:4px; }
+  .msg-ai .bubble { background:var(--surface); border-radius:4px 16px 16px 16px; padding:10px 14px; color:var(--text); word-break:keep-all; }
+  .msg-ai .narr { color:var(--text3); font-style:italic; display:block; margin-bottom:4px; }
+  .msg-me { align-self:flex-end; max-width:86%; background:var(--primary); border-radius:16px 4px 16px 16px; padding:10px 14px; word-break:keep-all; }
+  .msg-me .recall { display:inline; color:#d9d0ff; }
+  .hl { background:rgba(245,200,76,.18); border-radius:3px; padding:0 2px; box-shadow:0 0 0 1px rgba(245,200,76,.35); }
+  .composer { flex:none; padding:12px; border-top:1px solid var(--line); }
+  .input { min-height:44px; max-height:120px; overflow-y:auto; border-radius:12px; background:var(--surface); padding:11px 48px 11px 14px; position:relative; color:var(--text); font-size:14px; word-break:keep-all; }
+  .input.empty { color:var(--muted); }
+  .input.flash { box-shadow:0 0 0 2px var(--accent); transition:box-shadow .3s var(--ease); }
+  .send { position:absolute; right:8px; bottom:7px; width:30px; height:30px; border-radius:50%; background:var(--elevated); display:grid; place-items:center; }
+  .send.on { background:var(--primary); cursor:pointer; }
+
+  /* 사건 노선도 */
+  .filter { display:flex; align-items:center; justify-content:space-between; margin:0 2px 12px; font-size:12px; color:var(--text3); }
+  .toggle { all:unset; cursor:pointer; height:24px; padding:0 10px; border-radius:9999px; background:var(--elevated); color:var(--text2); font-size:12px; font-weight:500; }
+  .toggle.on { background:var(--accent-soft); color:var(--accent-text); }
+  .line { position:relative; padding-left:22px; }
+  .line::before { content:""; position:absolute; left:7px; top:8px; bottom:8px; width:2px; background:var(--elevated); border-radius:1px; }
+  .stop { position:relative; padding-bottom:16px; }
+  .stop:last-child { padding-bottom:0; }
+  .stop .pin { position:absolute; left:-22px; top:3px; width:16px; height:16px; border-radius:50%; background:var(--surface); border:2px solid var(--muted); }
+  .stop.cur .pin { border-color:var(--accent); background:var(--accent); box-shadow:0 0 0 4px var(--accent-soft); }
+  .stop.done .pin { border-color:var(--success); }
+  .stop.new { animation:pop .45s var(--ease); }
+  .place { display:flex; align-items:center; gap:6px; font-size:13px; font-weight:600; }
+  .place .turn { font-size:11px; font-weight:500; color:var(--text3); }
+  .place .here { font-size:11px; font-weight:600; color:var(--accent-text); }
+  .ev { margin-top:6px; background:var(--bg); border:1px solid var(--line); border-left:3px solid var(--emo,var(--muted)); border-radius:10px; padding:9px 10px; cursor:grab; }
+  .ev .t { font-size:13px; color:var(--text); word-break:keep-all; }
+  .ev .meta { display:flex; align-items:center; gap:6px; flex-wrap:wrap; margin-top:6px; }
+  .emo { height:20px; padding:0 8px; border-radius:9999px; display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:600; color:var(--emo); background:color-mix(in srgb, var(--emo) 14%, transparent); }
+  .emo::before { content:""; width:6px; height:6px; border-radius:50%; background:var(--emo); }
+  .st { height:20px; padding:0 8px; border-radius:9999px; display:inline-flex; align-items:center; font-size:11px; font-weight:600; background:var(--elevated); color:var(--text2); }
+  .st.open { background:rgba(245,154,76,.14); color:#f8b77a; }
+  .st.done { background:rgba(52,211,153,.12); color:var(--success); }
+  .st.quest { background:var(--accent-soft); color:var(--accent-text); }
+  .itemchip { height:20px; padding:0 8px; border-radius:6px; display:inline-flex; align-items:center; gap:4px; font-size:11px; font-weight:500; background:var(--elevated); color:var(--text2); cursor:pointer; }
+  .itemchip svg { width:11px; height:11px; }
+
+  /* 물품 도감 */
+  .dex-head { display:flex; align-items:baseline; justify-content:space-between; margin:0 2px 12px; }
+  .dex-head b { font-size:13px; }
+  .dex-head span { font-size:12px; color:var(--text3); }
+  .item { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
+  .item.new { animation:pop .45s var(--ease); border-color:var(--accent); }
+  .item .top { display:flex; gap:10px; align-items:center; }
+  .item .ico { flex:none; width:36px; height:36px; border-radius:10px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent-text); }
+  .item .ico svg { width:18px; height:18px; }
+  .item .nm { font-size:14px; font-weight:600; }
+  .item .ctx { font-size:12px; color:var(--text3); word-break:keep-all; }
+  .item q { display:block; margin:10px 0 0; padding:8px 10px; border-radius:8px; background:var(--surface); font-size:12px; color:var(--text2); quotes:"“" "”"; word-break:keep-all; }
+  .flow { display:flex; align-items:center; gap:4px; margin-top:10px; flex-wrap:wrap; }
+  .flow .arrow { color:var(--muted); font-size:11px; }
+  .flow .complete { margin-left:auto; font-size:11px; font-weight:600; color:var(--success); }
+  .item .acts { display:flex; justify-content:flex-end; gap:6px; margin-top:10px; }
+  .item.locked { display:flex; align-items:center; gap:10px; color:var(--muted); border-style:dashed; border-color:var(--line2); background:transparent; }
+  .item.locked .ico { background:var(--surface); color:var(--muted); }
+
+  /* 오른쪽: 알림 */
+  .sec { font-size:12px; font-weight:600; color:var(--text3); margin:4px 2px 8px; display:flex; align-items:center; gap:6px; }
+  .sec:not(:first-child) { margin-top:18px; }
+  .card { background:var(--bg); border:1px solid var(--line); border-radius:12px; padding:12px; margin-bottom:10px; }
+  .card.in { animation:slide .45s var(--ease); }
+  .card .k { display:flex; align-items:center; gap:6px; font-size:12px; font-weight:600; color:var(--accent-text); }
+  .card .k svg { width:14px; height:14px; }
+  .card.warn .k { color:#f8b77a; }
+  .card .h { font-size:14px; font-weight:600; margin-top:6px; word-break:keep-all; }
+  .card .p { font-size:12px; color:var(--text2); margin-top:4px; word-break:keep-all; }
+  .card .from { display:flex; gap:6px; flex-wrap:wrap; margin-top:8px; }
+  .card .acts { display:flex; justify-content:flex-end; gap:6px; margin-top:10px; }
+  .quest { background:linear-gradient(160deg, rgba(103,40,255,.22), rgba(103,40,255,.04) 60%), var(--bg); border-color:rgba(124,103,255,.35); }
+  .conds { list-style:none; margin:10px 0 0; padding:0; display:flex; flex-direction:column; gap:6px; }
+  .conds li { display:flex; gap:8px; align-items:flex-start; font-size:12px; color:var(--text2); word-break:keep-all; }
+  .conds .box { flex:none; width:16px; height:16px; border-radius:5px; border:1.5px solid var(--muted); display:grid; place-items:center; margin-top:1px; }
+  .conds li.ok { color:var(--text3); text-decoration:line-through; }
+  .conds li.ok .box { background:var(--success); border-color:var(--success); }
+  .conds li.ok .box::after { content:""; width:8px; height:4px; border:2px solid #0b2a1f; border-top:0; border-right:0; transform:rotate(-45deg) translate(1px,-1px); }
+  .bar { height:4px; border-radius:2px; background:var(--elevated); margin-top:10px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--accent); border-radius:2px; transition:width .6s var(--ease); }
+  .cand { opacity:.55; border-style:dashed; border-color:var(--line2); }
+  .cand:hover { opacity:.85; }
+  .empty-note { font-size:12px; color:var(--muted); padding:10px 2px; word-break:keep-all; }
+
+  /* 클리어 */
+  .overlay { position:fixed; inset:0; z-index:30; background:rgba(0,0,0,.6); display:none; place-items:center; backdrop-filter:blur(2px); }
+  .overlay.show { display:grid; animation:fade .3s var(--ease); }
+  .clear { width:420px; background:var(--surface); border:1px solid rgba(124,103,255,.4); border-radius:20px; padding:24px; text-align:center;
+           box-shadow:0 20px 60px rgba(103,40,255,.25); animation:rise .5s var(--ease); }
+  .clear .badge { display:inline-flex; height:26px; padding:0 12px; border-radius:9999px; align-items:center; background:var(--accent-soft); color:var(--accent-text); font-size:12px; font-weight:700; letter-spacing:.04em; }
+  .clear h2 { margin:12px 0 4px; font-size:20px; }
+  .clear .sub { color:var(--text3); font-size:13px; }
+  .journey { display:flex; align-items:flex-start; justify-content:space-between; margin:22px 4px 6px; position:relative; }
+  .journey::before { content:""; position:absolute; left:28px; right:28px; top:13px; height:2px; background:linear-gradient(90deg, var(--fear), var(--anger), var(--joy)); opacity:.6; }
+  .jstep { position:relative; width:90px; display:flex; flex-direction:column; align-items:center; gap:6px; }
+  .jstep .d { width:28px; height:28px; border-radius:50%; background:var(--surface); border:3px solid var(--emo); display:grid; place-items:center; font-size:11px; font-weight:700; color:var(--emo); }
+  .jstep b { font-size:12px; color:var(--emo); }
+  .jstep span { font-size:11px; color:var(--text3); word-break:keep-all; }
+  .clear .reward { margin:18px 0 18px; padding:12px; border-radius:12px; background:var(--bg); font-size:13px; color:var(--text2); display:flex; gap:10px; align-items:center; text-align:left; }
+  .clear .reward .ico { flex:none; width:36px; height:36px; border-radius:10px; display:grid; place-items:center; background:var(--accent-soft); color:var(--accent-text); }
+
+  @keyframes pop { from { transform:scale(.96); opacity:0; } to { transform:none; opacity:1; } }
+  @keyframes slide { from { transform:translateY(-8px); opacity:0; } to { transform:none; opacity:1; } }
+  @keyframes fade { from { opacity:0; } to { opacity:1; } }
+  @keyframes rise { from { transform:translateY(16px) scale(.97); opacity:0; } to { transform:none; opacity:1; } }
+</style>
+</head>
+<body>
+
+<div class="guide">
+  <span class="tag">목업</span>
+  <div class="msg" id="guideMsg"></div>
+  <div class="steps" id="steps"></div>
+  <button class="btn ghost sm" id="reset">처음부터</button>
+  <button class="btn primary sm" id="next">다음 ▶</button>
+</div>
+
+<div class="stage">
+  <!-- 왼쪽: 기억 -->
+  <section class="panel">
+    <div class="head"><div class="title">스토리 타임라인</div><span class="chip accent" id="turnChip">41턴</span></div>
+    <div class="tabs">
+      <button class="tab on" data-tab="events">사건 <span class="n" id="evN"></span></button>
+      <button class="tab" data-tab="items">물품 <span class="n" id="itN"></span></button>
+    </div>
+    <div class="body" id="left"></div>
+  </section>
+
+  <!-- 가운데: 제타 채팅 (흉내) -->
+  <section class="chat">
+    <div class="chat-head">
+      <div class="avatar">사또</div>
+      <div><div class="chat-title">조선시대 RPG</div><div class="chat-sub">한양 관아 · 사또와 포졸들</div></div>
+    </div>
+    <div class="msgs" id="msgs"></div>
+    <div class="composer">
+      <div class="input empty" id="input">메시지를 입력하세요<div class="send" id="send">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg></div></div>
+    </div>
+  </section>
+
+  <!-- 오른쪽: 알림 -->
+  <section class="panel">
+    <div class="head"><div class="title">알림</div><span class="chip" id="alertChip">0</span></div>
+    <div class="body" id="right"></div>
+  </section>
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="clear">
+    <span class="badge">퀘스트 클리어</span>
+    <h2>장부의 주인을 밝혀라</h2>
+    <div class="sub">1턴에 시작된 이야기가 52턴에 끝났어요</div>
+    <div class="journey">
+      <div class="jstep" style="--emo:var(--fear)"><div class="d">1</div><b>두려움</b><span>주막<br>주모가 감추던 장부</span></div>
+      <div class="jstep" style="--emo:var(--anger)"><div class="d">34</div><b>분노</b><span>관아<br>사또가 내던진 장부</span></div>
+      <div class="jstep" style="--emo:var(--joy)"><div class="d">52</div><b>기쁨</b><span>관아<br>김 진사의 자백</span></div>
+    </div>
+    <div class="reward">
+      <div class="ico"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg></div>
+      <div><b style="color:var(--text)">물품 도감 · 장부</b><br>감정 여정 3단계가 모두 채워져 이야기가 완성됐어요.</div>
+    </div>
+    <button class="btn primary" id="closeClear" style="width:100%">도감에서 보기</button>
+  </div>
+</div>
+
+<script>
+const ICON = {
+  book: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>',
+  knife: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4l6 6-9 9-3-3z"/><path d="M8 16l-4 4"/></svg>',
+  ring: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="14" r="6"/><path d="M9 5l3-3 3 3-3 3z"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>',
+  quest: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4a1 1 0 0 1 1-1h11l-2 4 2 4H5"/></svg>',
+  memory: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></svg>',
+  alert: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.3 3.9L1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/><path d="M12 9v4M12 17h.01"/></svg>',
+};
+const EMO = { joy:'기쁨', trust:'신뢰', fear:'두려움', surprise:'놀람', sadness:'슬픔', disgust:'혐오', anger:'분노', anticipation:'기대' };
+const emo = (k) => `<span class="emo" style="--emo:var(--${k})">${EMO[k]}</span>`;
+
+const RECALL_TEXT = "(회상: 1턴, 주막) 주모가 '이, 이건 아무것도 아니에요' 하며 두려움에 떨며 감추던, '김 진사, 쌀 열 섬 외상'이 적힌 장부를 사또 앞에 내민다";
+const QUEST_TEXT = "(퀘스트: 장부의 주인을 밝혀라) 김 진사를 불러 장부의 필체와 그의 서찰을 나란히 대조해 보자고 청한다";
+
+const BASE = () => ({
+  step: 0, tab: 'events', onlyOpen: false, turn: 41,
+  events: [
+    { id:1, turn:1, place:'주막', t:'주모가 장부를 황급히 치마폭에 감췄다', emo:'fear', st:'open', items:['장부'] },
+    { id:2, turn:6, place:'주막', t:'주모가 옥가락지만은 팔 수 없다며 울었다', emo:'sadness', st:'done', items:['옥가락지'] },
+    { id:3, turn:9, place:'주막', t:'김 진사가 외상값 따위 모른다며 버텼다', emo:'anger', st:'open' },
+    { id:4, turn:18, place:'저잣거리', t:'은장도를 떨어뜨린 여인이 인파 속으로 사라졌다', emo:'surprise', st:'open', items:['은장도'] },
+    { id:5, turn:34, place:'관아', t:'사또가 장부를 보고 격분해 바닥에 내던졌다', emo:'anger', st:'open', items:['장부'] },
+    { id:6, turn:41, place:'관아', t:'포졸이 김 진사를 관아로 불러들였다', emo:'anticipation', st:'open' },
+  ],
+  items: [
+    { nm:'장부', ico:'book', ctx:"'김 진사, 쌀 열 섬 외상'이 적힌 주막의 장부", q:'이, 이건 아무것도 아니에요', flow:[['fear',1],['anger',34]] },
+    { nm:'은장도', ico:'knife', ctx:'사라진 여인이 저잣거리에 떨어뜨린 은장도', q:'(여인은 돌아보지도 않고 사라졌다)', flow:[['surprise',18]] },
+    { nm:'옥가락지', ico:'ring', ctx:'주모가 끝내 팔지 않은 어머니의 가락지', q:'이것만은… 이것만은 안 됩니다', flow:[['sadness',6]] },
+  ],
+  msgs: [
+    { ai:true, who:'서술', narr:'관아 마당에 횃불이 하나둘 켜진다. 포졸 둘이 김 진사를 앞세우고 들어선다.' },
+    { ai:true, who:'사또', text:'김 진사, 늦은 밤에 불러 미안하네. 자네에게 물을 것이 있어서 말이야.' },
+    { ai:false, text:'사또께 고개를 숙이고, 김 진사의 표정을 살핀다.' },
+  ],
+  alerts: { recall:false, recallUsed:false, cand:true, questOffer:false, quest:null },
+  input: '',
+});
+let S = BASE();
+
+const GUIDE = [
+  '41턴째 관아 장면이에요. 왼쪽은 그동안 쌓인 기억(사건 노선도·물품 도감), 오른쪽은 확장이 먼저 꺼내 주는 알림이에요.',
+  'AI가 장부를 잊었어요. 확장이 이를 알아채고 1턴의 기억을 오른쪽에 띄웠어요. "회상으로 넣기"를 눌러 보세요.',
+  '회상 문장이 입력창에 들어갔어요. 이제 쌓인 기억(장부 + 김 진사의 부인)으로 퀘스트가 만들어졌어요. 수락해 보세요.',
+  '퀘스트를 수락하자 AI가 그 상황을 이야기에 깔도록 조건이 입력창에 들어갔어요. 대화가 진행되면 조건이 하나씩 채워져요.',
+  '조건이 모두 채워졌어요. 퀘스트 클리어! 장부가 거쳐 온 감정 여정이 보상으로 펼쳐져요.',
+  '사건이 해결됨으로 바뀌고 노선도에 새 역이 생겼어요. 물품 탭에서 장부의 이야기가 완성된 것도 확인해 보세요.',
+];
+
+const $ = (id) => document.getElementById(id);
+
+function renderLeft() {
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('on', b.dataset.tab === S.tab));
+  $('evN').textContent = S.events.length;
+  $('itN').textContent = S.items.length;
+  $('turnChip').textContent = `${S.turn}턴`;
+  const L = $('left');
+  if (S.tab === 'events') {
+    const list = S.onlyOpen ? S.events.filter((e) => e.st !== 'done') : S.events;
+    const cur = S.events[S.events.length - 1].id;
+    L.innerHTML = `
+      <div class="filter"><span>장소를 따라 이어진 사건</span>
+        <button class="toggle ${S.onlyOpen ? 'on' : ''}" id="openOnly">진행 중만</button></div>
+      <div class="line">${list.map((e) => `
+        <div class="stop ${e.id === cur ? 'cur' : ''} ${e.st === 'done' ? 'done' : ''} ${e.fresh ? 'new' : ''}">
+          <div class="pin"></div>
+          <div class="place">${e.place}<span class="turn">${e.turn}턴</span>${e.id === cur ? '<span class="here">· 지금 위치</span>' : ''}</div>
+          <div class="ev" style="--emo:var(--${e.emo})" draggable="true" title="입력창으로 끌어다 놓으면 회상 문장이 들어가요">
+            <div class="t">${e.t}</div>
+            <div class="meta">${emo(e.emo)}
+              <span class="st ${e.st}">${{ open:'진행 중', done:'해결됨', quest:'퀘스트 중' }[e.st]}</span>
+              ${(e.items || []).map((n) => `<span class="itemchip" data-item="${n}">${ICON[S.items.find((i) => i.nm === n).ico]}${n}</span>`).join('')}
+            </div>
+          </div>
+        </div>`).join('')}
+      </div>`;
+    $('openOnly').onclick = () => { S.onlyOpen = !S.onlyOpen; renderLeft(); };
+    L.querySelectorAll('.itemchip').forEach((c) => c.onclick = () => { S.tab = 'items'; renderLeft(); });
+  } else {
+    L.innerHTML = `
+      <div class="dex-head"><b>물품 도감</b><span>${S.items.length}개 · 사건과 감정이 얽힌 물건</span></div>
+      ${S.items.map((it) => `
+        <div class="item ${it.fresh ? 'new' : ''}">
+          <div class="top"><div class="ico">${ICON[it.ico]}</div>
+            <div><div class="nm">${it.nm}</div><div class="ctx">${it.ctx}</div></div></div>
+          <q>${it.q}</q>
+          <div class="flow">${it.flow.map(([k, t], i) => `${i ? '<span class="arrow">→</span>' : ''}${emo(k)}<span class="arrow">${t}턴</span>`).join('')}
+            ${it.done ? '<span class="complete">이야기 완성</span>' : ''}</div>
+          <div class="acts"><button class="btn sm">입력창에 넣기</button></div>
+        </div>`).join('')}
+      <div class="item locked"><div class="ico">${ICON.lock}</div><div style="font-size:12px">이야기가 이어지면 새 물품이 등록돼요</div></div>`;
+  }
+}
+
+function renderRight() {
+  const A = S.alerts, R = $('right');
+  let h = '';
+  if (A.quest) {
+    const q = A.quest, ok = q.conds.filter((c) => c.ok).length;
+    h += `<div class="sec">진행 중인 퀘스트</div>
+      <div class="card quest ${q.fresh ? 'in' : ''}">
+        <div class="k">${ICON.quest}퀘스트</div>
+        <div class="h">${q.title}</div>
+        <ul class="conds">${q.conds.map((c) => `<li class="${c.ok ? 'ok' : ''}"><span class="box"></span>${c.t}</li>`).join('')}</ul>
+        <div class="bar"><i style="width:${ok / q.conds.length * 100}%"></i></div>
+        <div class="acts"><button class="btn sm ghost">포기</button><button class="btn sm">상황 다시 알리기</button></div>
+      </div>`;
+  }
+  if (A.questOffer) {
+    h += `<div class="sec">새 퀘스트</div>
+      <div class="card quest in">
+        <div class="k">${ICON.quest}내 이야기에서 생긴 퀘스트</div>
+        <div class="h">장부의 주인을 밝혀라</div>
+        <div class="p">김 진사는 외상을 부인했고, 장부는 아직 관아에 있어요. 장부가 정말 김 진사의 것인지 밝혀 보세요.</div>
+        <div class="from"><span class="itemchip">${ICON.book}장부 · 1턴</span><span class="itemchip">김 진사의 부인 · 9턴</span></div>
+        <div class="acts"><button class="btn sm ghost" id="later">나중에</button><button class="btn sm primary" id="accept">수락</button></div>
+      </div>`;
+  }
+  if (A.recall) {
+    h += `<div class="sec">기억 알림</div>
+      <div class="card warn in">
+        <div class="k">${ICON.alert}AI가 잊은 것 같아요</div>
+        <div class="h">장부는 34턴에 이미 사또가 봤어요</div>
+        <div class="p">1턴 주막 · 주모가 두려움에 떨며 감추던 장부. 사또는 34턴에 이 장부를 보고 격분했어요.</div>
+        <div class="from">${emo('fear')}<span class="arrow" style="color:var(--muted);font-size:11px">→</span>${emo('anger')}</div>
+        <div class="acts">${A.recallUsed ? '<span class="st done">넣었어요</span>' : '<button class="btn sm primary" id="useRecall">회상으로 넣기</button>'}</div>
+      </div>`;
+  }
+  if (A.cand) {
+    h += `<div class="sec">새로 찾은 기억 <span class="chip" style="height:20px">흐릿함 = 제안</span></div>
+      <div class="card cand">
+        <div class="k" style="color:var(--text3)">사건 · 관아 · 41턴</div>
+        <div class="h" style="font-size:13px">포졸이 김 진사를 관아로 불러들였다</div>
+        <div class="acts"><button class="btn sm ghost">무시</button><button class="btn sm">확정</button></div>
+      </div>`;
+  }
+  if (!h) h = '<div class="empty-note">지금은 알림이 없어요.</div>';
+  R.innerHTML = h;
+  $('alertChip').textContent = [A.quest, A.questOffer, A.recall, A.cand].filter(Boolean).length;
+  const bind = (id, fn) => { const el = $(id); if (el) el.onclick = fn; };
+  bind('useRecall', () => go(2));
+  bind('accept', () => go(3));
+  bind('later', () => { S.alerts.questOffer = false; renderRight(); });
+}
+
+function renderChat() {
+  $('msgs').innerHTML = S.msgs.map((m) => m.ai
+    ? `<div class="msg-ai"><div class="who">${m.who}</div><div class="bubble">${m.narr ? `<span class="narr">${m.narr}</span>` : ''}${m.text || ''}</div></div>`
+    : `<div class="msg-me">${m.text}</div>`).join('');
+  $('msgs').scrollTop = 1e6;
+  const inp = $('input');
+  inp.firstChild.nodeValue = S.input || '메시지를 입력하세요';
+  inp.classList.toggle('empty', !S.input);
+  $('send').classList.toggle('on', !!S.input);
+}
+
+function renderGuide() {
+  $('guideMsg').textContent = GUIDE[S.step];
+  $('steps').innerHTML = GUIDE.map((_, i) => `<i class="${i <= S.step ? 'on' : ''}"></i>`).join('');
+  $('next').style.visibility = S.step >= GUIDE.length - 1 ? 'hidden' : 'visible';
+}
+
+function render() { renderLeft(); renderRight(); renderChat(); renderGuide(); }
+
+function flashInput() { const i = $('input'); i.classList.add('flash'); setTimeout(() => i.classList.remove('flash'), 700); }
+
+function sendInput() {
+  if (!S.input) return;
+  S.msgs.push({ ai:false, text: S.input.replace(/^(\([^)]*\))/, '<span class="recall">$1</span>') });
+  S.input = '';
+}
+
+function go(n) {
+  while (S.step < n) {
+    S.step++;
+    const st = S.step;
+    S.events.forEach((e) => delete e.fresh); S.items.forEach((i) => delete i.fresh);
+    if (S.alerts.quest) delete S.alerts.quest.fresh;
+    if (st === 1) {
+      S.turn = 42;
+      S.msgs.push({ ai:true, who:'사또', text:'외상이라니? <span class="hl">장부</span>라니, 그게 대체 무슨 소리냐? 나는 처음 듣는 이야기다.' });
+      S.alerts.recall = true;
+    }
+    if (st === 2) {
+      S.alerts.recallUsed = true; S.alerts.cand = false;
+      S.input = RECALL_TEXT; flashInput();
+      S.alerts.questOffer = true;
+    }
+    if (st === 3) {
+      sendInput();
+      S.turn = 43;
+      S.msgs.push({ ai:true, who:'사또', narr:'사또가 장부를 받아 들고 한참을 들여다본다.', text:'…그래, 이 장부였지. 김 진사, 이 외상 기록에 대해 해명해 보게.' });
+      S.alerts.questOffer = false;
+      S.alerts.quest = { title:'장부의 주인을 밝혀라', fresh:true, conds:[
+        { t:'사또가 장부를 다시 확인한다', ok:true },
+        { t:'김 진사의 필체와 장부를 대조한다', ok:false },
+        { t:'김 진사가 외상을 인정한다', ok:false },
+      ] };
+      S.events[0].st = 'quest'; S.events[4].st = 'quest';
+      S.input = QUEST_TEXT; flashInput();
+    }
+    if (st === 4) {
+      sendInput();
+      S.turn = 52;
+      S.msgs.push({ ai:true, who:'서술', narr:'서찰과 장부의 글씨가 나란히 놓이자, 획 하나까지 똑같다. 김 진사의 얼굴이 하얗게 질린다.' });
+      S.msgs.push({ ai:true, who:'김 진사', text:'…제, 제가 썼습니다. 쌀 열 섬, 갚지 못한 것이 맞습니다.' });
+      S.alerts.quest.conds.forEach((c) => c.ok = true);
+      setTimeout(() => $('overlay').classList.add('show'), 650);
+    }
+    if (st === 5) {
+      $('overlay').classList.remove('show');
+      S.alerts.quest = null;
+      [0, 2, 4].forEach((i) => S.events[i].st = 'done');
+      S.events[5].st = 'done';
+      S.events.push({ id:7, turn:52, place:'관아', t:'김 진사가 장부의 외상을 자백했다', emo:'joy', st:'done', items:['장부'], fresh:true });
+      const ledger = S.items[0];
+      ledger.flow.push(['joy', 52]); ledger.done = true; ledger.fresh = true;
+      S.alerts.cand = false; S.alerts.recall = false;
+    }
+  }
+  render();
+}
+
+document.querySelectorAll('.tab').forEach((b) => b.onclick = () => { S.tab = b.dataset.tab; renderLeft(); });
+$('next').onclick = () => go(S.step + 1);
+$('reset').onclick = () => { $('overlay').classList.remove('show'); S = BASE(); render(); };
+$('closeClear').onclick = () => { go(5); S.tab = 'items'; renderLeft(); };
+render();
+</script>
+</body>
+</html>

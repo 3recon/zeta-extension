@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · 요건 v3 — 기억에서 자라나는 퀘스트 (2026-12-13 02:33)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff; --danger:#f04438;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.warn { background:rgba(240,68,56,.15); color:#fda29b; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>요건 v3 — 기억에서 자라나는 퀘스트</h1>
+  <p class="meta">2026-12-13 02:33 · 이전 기록: 202612130115(지도사건보기추가와감정모델보류) · 문서: requirement-v3.md · 화면: docs/mockups/quest-mockup.html</p>
+
+  <h2>1. 배경</h2>
+  <div class="card"><h3>원래 기획은 재미가 약하고, 이미 있는 기능과 겹친다</h3>
+    <p>원본 요건은 기억을 카드로 저장해 두었다가 다시 넣는 구조다. AI Dungeon의 스토리 카드, SillyTavern의 로어북과 같은 계열이고, 차이는 자동 추출과 감정 정도다. 목표·놀람·보상 같은 재미 요소가 없다. 지원 직무(zeta 플러그인 팀)는 "이런 기능이 있으면 더 재밌겠다"를 본다.</p>
+    <p>사용자와 논의하며 다음을 정했다(2026-12-13).</p></div>
+
+  <h2>2. 판단</h2>
+  <div class="card"><h3>D43. 관점을 "AI를 고친다"에서 "사용자를 돕는다"로 바꾼다 <span class="chip primary">개요 · 표현</span></h3>
+    <p>문제를 "긴 이야기에서 사용자가 헷갈린다"로 다시 정의한다. 화면 문구에는 "AI가 잊었다", "바로잡기"를 쓰지 않는다. 재주입은 "회상 장면 넣기"로 설명한다.</p>
+    <p class="why">사용자 지적:<br>· 제타 AI가 "처음 듣는데?"처럼 대놓고 잊었다고 말하는 일은 드물어서, 망각 감지 알림은 현실성이 없다.<br>· 회사 제품의 약점을 들추는 기획으로 보일 수 있다.<br>그래서 AI 오류 감지 알림은 넣지 않는다.</p></div>
+
+  <div class="card"><h3>D44. 노드는 사건과 물품 2종 <span class="chip primary">FR-02</span></h3>
+    <p>장소는 사건의 필드로, 인물은 사건의 '관련 인물'로만 기록한다. 물품은 소유물이 아니라 사건·감정과 얽힌 의미 있는 물건이다(살인 무기, 프러포즈 반지).</p>
+    <p class="why">사용자 정의를 따랐다. 종류가 줄면 추출 프롬프트와 화면이 단순해진다.</p></div>
+
+  <div class="card"><h3>D45. 왼쪽 = 사건 노선도 + 물품 도감, 오른쪽 = 후보 + 퀘스트 <span class="chip primary">FR-22 · FR-23 · FR-27</span></h3>
+    <p>사건 탭은 사건 하나를 역 하나로 두고, 역 이름에 장소를 단다. 같은 장소가 다시 나오면 그대로 다시 표시한다(사용자 스케치: 집 → 학교 → 학교 → 학원). 타임라인 탭과 지도 탭은 두지 않는다. 노선도 자체가 시간순이라 타임라인 역할을 대신한다.</p></div>
+
+  <div class="card"><h3>D46. 채팅 속 밑줄과 사연은 CSS Custom Highlight API로 그린다 <span class="chip primary">FR-24</span></h3>
+    <p>이름·별칭을 찾아 밑줄을 긋고, 커서를 올리면 iframe 안 툴팁과 바깥 패널 카드에 동시에 보여 준다.</p>
+    <p class="why">사용자가 "채팅 옆 화면에서도 보여 주고, 호버하면 알려 주는 기능"을 정했다. 제타는 React로 메시지를 다시 그리므로, DOM에 span을 끼우면 깨지거나 충돌한다. Highlight API는 DOM을 바꾸지 않고 Range만 칠한다. 지원 여부는 착수 전에 실측한다.</p></div>
+
+  <div class="card"><h3>D47. 퀘스트는 쌓인 기억에서 생기고, 판정은 추출과 같은 호출에서 받는다 <span class="chip primary">FR-25 · FR-26 · FR-28</span></h3>
+    <p>재료는 진행 중인 사건과 얽힌 물품이다. 메시지당 LLM 1회 안에서 추출, 감정, 퀘스트 제안, 조건 판정을 함께 받는다. 데모 모드는 고정 퀘스트와 키워드로 판정한다. 손으로 바꾼 체크가 자동 판정보다 우선한다. 클리어 보상은 재료 물품의 감정 여정이다.</p>
+    <p class="why">해외 서비스 조사에서 퀘스트·모험 기능은 있었지만 모두 미리 짜인 것이었다(Joyland, Character.AI Stories 등). 플레이 기억에서 자동으로 생기는 퀘스트는 찾지 못했다. 제타 퀘스트 플러그인의 실제 동작은 아직 확인하지 못해, 착수 전 확인 항목에 넣었다.</p></div>
+
+  <div class="card"><h3>D48. 중요 퀘스트만 항상 보이게 하고, 장면 추천은 넣지 않는다 <span class="chip primary">FR-27</span></h3>
+    <p>별표 퀘스트를 최대 2개까지 오른쪽 패널 맨 위에 고정한다. "이 장면에서 꺼내 볼 만한 기억" 추천은 사용자 결정으로 뺐다. "지난 이야기"는 다시 들어왔을 때만 쓰이므로 P1으로 둔다.</p></div>
+
+  <div class="card"><h3>D49. 모델 정책: 튜닝·자체 서버 없이, 표시는 모델 없이 <span class="chip warn">비기능</span></h3>
+    <p>소형 모델 튜닝과 외부 GPU 대여는 하지 않는다. 표시 기능은 문자열 매칭으로 동작한다. 추출과 퀘스트는 API 키 모드의 LLM이나 데모 데이터로 처리한다.</p>
+    <p class="why">· Claude는 직접 올릴 수 없다.<br>· 자체 서버를 두면 대화가 내 서버로 가는 개인정보 문제와 상시 비용이 생긴다.<br>· 크롬 내장 Gemini Nano는 한국어를 지원하지 않는다(en, ja, es, de, fr).<br>· 공고 평가 항목에 모델 튜닝은 없다. 실제 플러그인이라면 제타 서버 모델을 쓴다고 설명한다.</p></div>
+
+  <div class="card"><h3>D50. 같은 기억 합치기(FR-08)를 P0으로 올리고, 마일스톤 재배치를 제안한다</h3>
+    <p>감정 여정과 사건 상태 변화는 같은 이름이 다시 나올 때 합쳐야 생긴다. 마일스톤은 다음과 같이 바꾸고, 사용자 승인 후 CLAUDE.md에 반영했다.</p>
+    <p>M4 기억 패널 · M5 밑줄·회상 · M6 퀘스트 · M7 원문 이동 · M8 마무리</p></div>
+
+  <h2>3. 문서</h2>
+  <table>
+    <tr><th>문서</th><th>상태</th></tr>
+    <tr><td><code>docs/requirement-v3.md</code></td><td>새 파일. 유저스토리 15개, 기능요구사항(FR-22~29 신설, ID 변경표 포함), 비기능, MVP, 시연 시나리오</td></tr>
+    <tr><td><code>docs/requirement.md</code>, <code>docs/requirement-v2.md</code></td><td>그대로 둔다(사용자 지시)</td></tr>
+    <tr><td><code>CLAUDE.md</code></td><td>사용자 승인 후 갱신했다. 기준 문서를 requirement-v3.md로 바꾸고, 마일스톤을 M4 기억 패널 · M5 밑줄·회상 · M6 퀘스트 · M7 원문 이동 · M8 마무리로 재배치했다. 기술 제약에 LLM 1회 호출·DOM 비침범·표현 원칙을 추가했다.</td></tr>
+    <tr><td><code>docs/mockups/quest-mockup.html</code></td><td>변경하지 않았다. "AI가 잊은 것 같아요" 카드가 남아 있어 v3와 다르다.</td></tr>
+  </table>
+</main>
+</body>
+</html>

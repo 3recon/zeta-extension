@@ -1,10 +1,11 @@
 {
   "manifest_version": 3,
   "name": "제타 스토리 타임라인",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "제타 대화 속 사물·장소·인물·사건을 감정 태그가 붙은 노드로 모으고, 필요할 때 대화에 다시 넣어 줍니다.",
   "permissions": [
-    "storage"
+    "storage",
+    "offscreen"
   ],
   "host_permissions": [
     "https://api.anthropic.com/*"
@@ -52,5 +53,8 @@
       ],
       "run_at": "document_idle"
     }
-  ]
+  ],
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'"
+  }
 }
