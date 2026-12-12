@@ -12,6 +12,7 @@
   - 사용자 메시지: .ml-auto 안 .chat
   - 생성 중 전송 버튼 disabled, 새로고침하면 local-reply가 서버 키로 바뀐다
   조작(테스트용, 페이지 MAIN 월드): window.__mock.send(text), .regenerate(), .state()
+  답변 지정: 사용자 글이 '!'로 시작하면 그 글이 AI 답변이 된다('|' 블록 구분, '화자:' 대사 블록)
 -->
 <style>
   body { margin: 0; background: #1f1f20; color: #fff; font-family: sans-serif; }
@@ -114,7 +115,13 @@
     sendBtn.disabled = busy && !keepSendEnabled;
   };
 
-  const replyFor = (text, n) => [
+  // 답변 지정(테스트용, M4): 사용자 글이 '!'로 시작하면 그 글을 AI 답변으로 쓴다. '|'로 블록을 나누고 '화자:'로 대사 블록을 만든다.
+  //   예: '!사또가 장부를 내던진다.|사또:네 이놈!'
+  const scripted = (text) => text.slice(1).split('|').map((part) => {
+    const m = part.match(/^([^:：\s][^:：]{0,9})[:：](.+)$/);
+    return m ? { speaker: m[1].trim(), text: m[2].trim() } : { speaker: null, text: part.trim() };
+  }).filter((b) => b.text);
+  const replyFor = (text, n) => text.startsWith('!') ? scripted(text) : [
     { speaker: null, text: `(${n}번째 답) "${text}"라는 말에 주모가 몸을 벌벌 떨며 장부를 치마폭에 감춘다. 장부 귀퉁이에 김 진사의 수결이 보인다.` },
     { speaker: '주모', text: '"이, 이건 아무것도 아니에요!" 주모가 겁에 질려 고개를 젓는다.' },
   ];

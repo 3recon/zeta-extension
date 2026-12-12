@@ -1,4 +1,4 @@
-// 바깥 페이지(zeta-ai.io) 진입점: 채팅방 감시 → 패널 표시 → 채팅 iframe과 연결 → 완료된 답변 저장.
+// 바깥 페이지(zeta-ai.io) 진입점: 채팅방 감시 → 패널 표시 → 채팅 iframe과 연결 → 완료된 답변 저장·추출 → 기억 패널.
 (() => {
   if (window !== window.top) return;
   const { MSG, panel, room, store } = ZST;
@@ -53,7 +53,7 @@
     }
   }
 
-  // FR-02·FR-14: 저장한 답변 1개를 서비스 워커에서 추출한다. 채팅은 기다리지 않는다.
+  // FR-02·FR-14·FR-08: 저장한 답변 1개를 서비스 워커에서 추출한다. 채팅은 기다리지 않는다.
   async function extract(roomId, r) {
     const ai = r.ai;
     if (roomId === room.id) panel.setExtractState({ state: 'running' });
@@ -61,18 +61,19 @@
     try {
       result = await chrome.runtime.sendMessage({
         type: MSG.EXTRACT_RUN,
-        payload: { text: ai.text, segments: ai.segments || [], userText: r.userText, existingNames: r.existingNames },
+        payload: { text: ai.text, segments: ai.segments || [], userText: r.userText, memory: r.memory, place: r.place },
       });
     } catch (e) {
       result = { ok: false, code: 'extension', error: '확장이 다시 로드됐어요. 페이지를 새로고침해 주세요.' };
     }
     result = result || { ok: false, code: 'no-response', error: '추출 응답이 없어요.' };
     const applied = await store.setExtraction(roomId, { aiId: ai.id, hash: ai.hash }, result);
-    ZST.log('추출', { ok: result.ok, source: result.source, nodes: result.ok ? result.nodes.length : 0, error: result.error });
+    ZST.log('추출', { ok: result.ok, source: result.source, nodes: result.ok ? result.nodes.map((n) => n.name) : [], merged: applied.merged, error: result.error });
     if (roomId !== room.id) return;
-    panel.setSuggestions(applied.nodes);
+    panel.render(applied.view);
+    if (applied.merged && applied.merged.length) panel.pulse(applied.merged);
     panel.setExtractState(result.ok
-      ? { state: 'done', source: result.source, count: result.nodes.length }
+      ? { state: 'done', source: result.source, count: result.nodes.length, merged: (applied.merged || []).length }
       : { state: 'error', error: result.error, code: result.code });
   }
 
@@ -81,10 +82,40 @@
     if (!roomId) return { ok: false, error: 'no-room' };
     const r = await store.addExchange(roomId, payload);
     ZST.log('저장', { room: roomId.slice(0, 8), added: r.added, updated: r.updated, regenerated: payload.regenerated });
-    if (roomId === room.id) panel.setSaved(r.aiCount);
+    if (roomId === room.id) panel.render(r.view);
     refreshStatus();
     if (r.ai) extract(roomId, r);
     return { ok: true, added: r.added, updated: r.updated, aiCount: r.aiCount };
+  }
+
+  // FR-04: 채팅에서 고른 글 → 확인 카드. 초안은 서비스 워커가 채운다(데모: 사전, Claude: 고른 글로 1회 호출).
+  async function onSelectionAdd(payload) {
+    const roomId = room.id;
+    if (!roomId || !payload || !payload.selection) return { ok: false };
+    const m = payload.message || {};
+    const ref = { id: m.id, hash: m.hash };
+    panel.openDraft(payload.selection, ref);
+    let r;
+    try {
+      const ctx = await store.context(roomId);
+      r = await chrome.runtime.sendMessage({
+        type: MSG.EXTRACT_MANUAL,
+        payload: { selection: payload.selection, text: m.text || payload.selection, segments: m.segments || [], memory: ctx.memory, place: ctx.place },
+      });
+    } catch (e) {
+      r = { ok: false, error: '확장이 다시 로드됐어요. 페이지를 새로고침해 주세요.' };
+    }
+    if (roomId !== room.id) return { ok: false };
+    if (r && r.ok) panel.fillDraft(r.node);
+    else panel.fillDraft(null, (r && r.error) || '응답이 없어요.');
+    return { ok: true };
+  }
+
+  async function refreshMode() {
+    try {
+      const r = await chrome.runtime.sendMessage({ type: MSG.SETTINGS_MODE });
+      panel.setDemo(!r || !r.ok || r.mode !== 'claude');
+    } catch { panel.setDemo(true); }
   }
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
@@ -94,7 +125,37 @@
       onMessageDone(msg.payload).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
       return true;
     }
+    if (msg.type === MSG.SELECTION_ADD) {
+      onSelectionAdd(msg.payload).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
+      return true;
+    }
     return false;
+  });
+
+  // 패널 동작 (FR-03 확정·넘기기, FR-04 저장, 시연용 이야기)
+  const act = (fn) => async (...args) => {
+    const roomId = room.id;
+    if (!roomId) return;
+    try {
+      const out = await fn(roomId, ...args);
+      if (roomId === room.id && out) panel.render(out.view || out);
+      return out;
+    } catch (e) {
+      ZST.warn('패널 동작 실패', e);
+      return null;
+    }
+  };
+  panel.on('onConfirm', async (id) => {
+    await act(store.confirm)(id);
+    panel.reveal(id);
+  });
+  panel.on('onDismiss', act(store.dismiss));
+  panel.on('onSeed', act(store.seedDemo));
+  panel.on('onDraftSave', async (node, ref) => {
+    const out = await act(store.addManual)(node, ref);
+    if (!out) return;
+    panel.closeDraft();
+    panel.reveal(out.id);
   });
 
   room.onChange(async (id) => {
@@ -103,11 +164,15 @@
     if (!id) { clearTimeout(retryTimer); return; }
     connect();
     try {
-      panel.setSaved(await store.aiCount(id));
-      panel.setSuggestions(await store.suggestions(id));
+      panel.render(await store.roomView(id));
       panel.setExtractState(null);
     } catch { /* noop */ }
   });
+
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes['zst:settings']) refreshMode();
+  });
+  refreshMode();
 
   panel.onOpenOptions(() => chrome.runtime.sendMessage({ type: MSG.OPEN_OPTIONS }).catch(() => {}));
 

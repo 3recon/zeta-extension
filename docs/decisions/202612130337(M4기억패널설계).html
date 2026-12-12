@@ -1,0 +1,83 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · M4 기억 패널 설계 (2026-12-13 03:37)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff; --danger:#f04438;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.warn { background:rgba(240,68,56,.15); color:#fda29b; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>M4 기억 패널 — 후보·합치기·노선도·도감 설계</h1>
+  <p class="meta">2026-12-13 03:37 · 이전 기록: 202612130233(요건v3기억에서자라나는퀘스트) · 기준: requirement-v3.md · 브랜치: v3-memory-panel · 계획은 사용자 승인 후 진행</p>
+
+  <h2>1. 범위</h2>
+  <div class="card"><h3>FR-02 필드 변경, FR-03, FR-04, FR-08, FR-22, FR-23</h3>
+    <p>M3까지는 답변마다 후보 목록만 보여 줬다. M4에서는 후보를 확정해 쌓고, 같은 기억이 다시 나오면 하나로 합쳐 감정 여정을 만들고, 왼쪽 패널에 사건 노선도와 물품 도감으로 보여 준다.</p>
+    <p class="why">빠진 것(다음 단계): 밑줄·툴팁·회상 넣기(M5), 퀘스트(M6, '퀘스트 중' 상태는 표시 자리만), 원문 보기(M7), 편집·삭제(M8 FR-11), 패널 접기.</p></div>
+
+  <h2>2. 판단</h2>
+  <div class="card"><h3>D51. 기억은 등장 기록을 가진 하나의 노드로 쌓는다 <span class="chip primary">FR-02 · FR-08</span></h3>
+    <p>사건: 이름(짧은 제목)·한 줄 요약·장소·관련 인물·상태(진행 중/퀘스트 중/해결됨). 물품: 이름·별칭·사연·대표 대사. 둘 다 <code>links</code>(얽힌 기억 이름)와 <code>appearances</code>(턴·감정·장소·원문·메시지 ID)를 가진다. 감정 여정은 appearances를 그대로 보여 준 것이다.</p>
+    <p>이름이나 별칭이 같으면(공백·대소문자 무시) 같은 기억이다. 새 노드 대신 등장 기록을 더하고 사연·상태·별칭을 갱신한다. 같은 메시지에서 온 기록은 한 번만 남기고, 답변을 다시 생성하면 그 답변에서 온 기록을 뺀다. 손으로 고친 값(<code>edited</code>, FR-11 대비)은 덮어쓰지 않는다.</p>
+    <p class="why">M3는 같은 이름이면 새로 만들지 않고 버렸다(D26). v3는 감정 여정·클리어 보상(FR-23, FR-28)이 핵심이라 "다시 나옴"을 버리지 않고 기록해야 한다. 그래서 Claude 요청도 반대로 바꿨다: 이미 있는 기억 목록(이름·별칭·상태·장소)과 지금 위치를 주고, 같은 것은 같은 이름으로 돌려 달라고 한다. 호출은 여전히 메시지당 1회다. 사건에도 짧은 이름을 둔 것은 합치기와 칩 표시에 짧은 열쇠가 필요해서다.</p></div>
+
+  <div class="card"><h3>D52. 데모 모드는 '장면 사전'으로 사건을 만든다 <span class="chip primary">FR-02 · 데모 모드</span></h3>
+    <p>시연 시나리오의 사건 7개를 장면으로 적었다. 장면마다 꼭 나와야 할 낱말(all)과 하나 이상 나와야 할 낱말(any), 기본 장소, 미리 쓴 요약, 얽힌 물품, 장면 감정이 있다. 답변(화자 이름 포함)에 조합이 맞으면 그 사건이 후보가 된다. 감정은 문장 사전 → 장면 감정 → 블록 감정 순으로 정한다.</p>
+    <p>물품은 그 답변의 사건이나 문장 감정과 얽혔을 때만 후보가 된다(FR-02 "의미 있는 물품"). 장소·인물 사전은 노드가 아니라 사건의 장소·관련 인물·회상 구절의 주어로만 쓴다.</p>
+    <p class="why">사건은 "무슨 일이 있었나"라서 낱말 하나로는 못 잡는다. 키 없이도 시연이 자연스러우려면 요약이 사람이 쓴 문장이어야 했다. 실제 제타 AI 답변은 자유로우므로 낱말 조합을 느슨하게 잡았다. 사전에 없는 사건은 수동 추가(FR-04)나 Claude 모드로 채운다.</p></div>
+
+  <div class="card"><h3>D53. 시연용 이야기 불러오기 <span class="chip primary">데모 모드 · 시연</span></h3>
+    <p>데모 모드에서 빈 노선도에 버튼을 둔다. 누르면 1~41턴의 기억(사건 6개, 장소 3곳, 물품 3개, 장부 감정 여정 2단계)을 확정 상태로 채우고 방의 턴을 41로 맞춘다. 이름은 장면 사전과 같아서, 이어서 실제 대화에 '김 진사'가 자백하면 장부 여정이 3단계(두려움 → 분노 → 기쁨)로 이어진다.</p>
+    <p class="why">요건의 데모 데이터 기준(사건 6개 이상·장소 3곳 이상·물품 3개 이상·여정 3단계)을 실제 40턴 대화 없이 보여 줄 방법이 필요했다. 확정 기억이 이미 있는 방에서는 버튼을 숨겨 사용자 기록을 덮지 않는다. 불러온 기억은 실제 메시지가 없으므로 M7 원문 이동은 저장된 원문 팝업으로 대신하게 된다.</p></div>
+
+  <div class="card"><h3>D54. 후보는 누르면 확정, ×는 넘기기, 5턴 그대로면 사라짐 <span class="chip primary">FR-03</span></h3>
+    <p>오른쪽 패널 이름은 "새 기억"이다. 후보 카드는 흐린 점선 카드이고 "N턴 뒤 사라져요"를 보여 준다. 제안된 턴에서 5턴이 지나면 사라진다(expired). 사라진 후보가 다시 나오면 다시 제안하고, ×로 넘긴 후보(dismissed)는 다시 제안하지 않는다. 이미 확정된 기억이 다시 나오면 후보를 만들지 않고 패널 아래에 "다시 등장 n개"를 적고 카드를 잠깐 강조한다.</p>
+    <p class="why">요건은 "클릭하면 확정, 5턴 무시하면 사라짐"만 정했다. × 버튼은 "이건 아니야"를 바로 말할 수단이 없으면 5턴 동안 화면을 차지하기 때문에 넣었다. "알림"이라는 이름은 사용자가 헷갈려했던 표현이라 쓰지 않았다(M6에서 퀘스트가 들어오면 이름을 다시 본다).</p></div>
+
+  <div class="card"><h3>D55. 수동 추가는 iframe 안 Shadow DOM 버튼 → 바깥 패널 확인 카드 <span class="chip primary">FR-04</span></h3>
+    <p>메시지 한 개 안에서 2~300자를 고르면 선택 위에 "기억하기" 버튼이 뜬다. 버튼은 iframe 문서 최상위(documentElement)에 붙인 Shadow DOM이라 제타 React 트리에 끼어들지 않는다. 누르면 오른쪽 패널에 확인 카드(종류·이름·요약/사연·장소·감정·강도)가 미리 채워져 뜨고, 저장하면 바로 확정 기억이 된다. 같은 이름이 있으면 그 기억에 합친다.</p>
+    <p class="why">미리 채우기: 데모는 사전과 문장 감정, 짧은 글은 물품·긴 글은 사건으로 짐작한다. Claude 모드는 사용자가 누를 때만 고른 글로 1회 호출(effort low)한다. 실패해도 카드는 열어 두고 이유를 보여 주어 직접 적을 수 있게 했다. 턴은 고른 글이 있던 저장된 메시지의 턴, 없으면 지금 턴이다.</p></div>
+
+  <div class="card"><h3>D56. 노선도·도감 표시 규칙 <span class="chip primary">FR-22 · FR-23</span></h3>
+    <p>노선도: 확정 사건을 첫 등장 턴 순서로 잇는다. 장소가 없는 사건은 앞 역의 장소를 흐리게 이어받는다. 맨 아래 역이 "지금 위치"이고, 노선도를 처음 열면 그 위치로 스크롤한다. 다시 나온 사건은 "1턴 · 9턴 다시 등장"처럼 턴을 함께 적는다. 얽힌 물품 칩을 누르면 도감의 그 카드로 이동해 강조한다.</p>
+    <p>도감: 처음 나온 순서. 아이콘(이름으로 고른 책·칼·반지·상자), 사연, 대표 대사, 감정 여정(최근 6단계), 얽힌 사건 칩(누르면 그 역으로), '이야기 완성' 자리, 끝에 잠긴 칸.</p>
+    <p class="why">얽힘은 양쪽 links 어느 쪽에 있어도 잇는다. 추출기가 한쪽에만 적어도 칩이 보이게 하려는 것이다. 이미지(FR-13)가 생기기 전까지는 종류 아이콘을 쓴다.</p></div>
+
+  <div class="card"><h3>D57. M3 저장 형식은 읽을 때 바꾼다 <span class="chip">FR-02</span></h3>
+    <p>저장 레코드에 <code>v: 3</code>을 붙이고, 그 전 레코드는 읽을 때 사물 → 물품으로 바꾸고 장소·인물 노드는 버린다. 등장 기록이 없으면 그 노드의 턴·감정으로 하나 만든다.</p></div>
+
+  <div class="card"><h3>D58. 설정은 추출 방식만 콘텐츠 스크립트에 알린다 <span class="chip">API 키</span></h3>
+    <p>불러오기 버튼은 데모 모드에서만 보인다. 바깥 페이지는 <code>settings/mode</code> 메시지로 서비스 워커에 방식만 묻는다. 설정 레코드 전체(API 키 포함)를 콘텐츠 스크립트로 읽지 않는다.</p></div>
+
+  <h2>3. 검증</h2>
+  <table>
+    <tr><th>항목</th><th>결과</th></tr>
+    <tr><td>E2E 전체(M1~M4, 42건)</td><td>모두 통과. M4 12건 추가, M3 4건을 사건·물품 형식으로 갱신(M3-01은 이전부터 '사전' 표시 문구로 실패하던 것을 '데모 모드'로 고쳐 통과)</td></tr>
+    <tr><td>새 케이스가 실제로 잡는지</td><td>후보 만료·합치기·별칭 합치기·장소 이어받기·기억하기 버튼을 일부러 망가뜨리면 M4-03·04·05·06·08이 실패함을 확인하고 되돌림</td></tr>
+    <tr><td>한계</td><td>모의 제타·핑퐁 페이지 기준이다. 실제 제타에서 글 고르기 → 버튼 위치, 긴 대화에서의 패널 성능은 수동으로 확인해야 한다.</td></tr>
+  </table>
+</main>
+</body>
+</html>

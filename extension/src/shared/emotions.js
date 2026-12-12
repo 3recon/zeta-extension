@@ -1,4 +1,4 @@
-// FR-14 감정 분류(플루치크 기본 감정 8종, 강도 1~3)와 노드 종류(FR-02).
+// FR-14 감정 분류(플루치크 기본 감정 8종, 강도 1~3)와 기억 종류(FR-02).
 // 색은 제타 토큰에 없는 감정 전용 토큰이다 (D28: 어두운 배경에서 읽히는 채도로 플루치크 색상환을 따름).
 ZST.EMO = Object.freeze({
   keys: ['joy', 'trust', 'fear', 'surprise', 'sadness', 'disgust', 'anger', 'anticipation'],
@@ -16,11 +16,20 @@ ZST.EMO = Object.freeze({
   clampIntensity: (n) => Math.min(3, Math.max(1, Math.round(Number(n) || 1))),
 });
 
+// v3 기억 종류(FR-02): 사건·물품 2종. 장소·인물은 따로 노드로 만들지 않는다.
+// M3까지 저장된 사물(object)은 물품으로 읽고, 장소(place)·인물(person)은 버린다(ZST.KIND.migrate).
 ZST.KIND = Object.freeze({
-  keys: ['object', 'place', 'person', 'event'],
-  ko: Object.freeze({ object: '사물', place: '장소', person: '인물', event: '사건' }),
-  verb: Object.freeze({ object: '다루던', place: '머물던', person: '마주한', event: '겪은' }),
+  keys: ['event', 'item'],
+  ko: Object.freeze({ event: '사건', item: '물품' }),
   isKey: (k) => ZST.KIND.keys.includes(k),
+  migrate: (k) => ({ event: 'event', item: 'item', object: 'item' }[k] || null),
+});
+
+// 사건 상태(FR-22). quest는 M6 퀘스트의 재료가 된 사건.
+ZST.EVENT_STATE = Object.freeze({
+  keys: ['open', 'quest', 'resolved'],
+  ko: Object.freeze({ open: '진행 중', quest: '퀘스트 중', resolved: '해결됨' }),
+  isKey: (k) => ZST.EVENT_STATE.keys.includes(k),
 });
 
 ZST.NARRATOR = '서술'; // 대사가 아닌 서술 블록의 화자 이름

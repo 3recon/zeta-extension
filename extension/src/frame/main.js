@@ -1,5 +1,5 @@
 // 채팅 iframe(frame.pingpong.ai/v2/index.html) 쪽 진입점.
-// M1: 바깥 페이지와 연결. M2: AI 답변 완료 감지(FR-01) → 바깥 페이지로 전달(저장은 바깥, FR-07).
+// M1: 바깥 페이지와 연결. M2: AI 답변 완료 감지(FR-01) → 바깥 페이지로 전달(저장은 바깥, FR-07). M4: 고른 글 기억하기(FR-04).
 (() => {
   const { SEL, MSG } = ZST;
 
@@ -48,6 +48,9 @@
   // 연결 신호를 먼저 보낸다: 감지기에 문제가 있어도 패널 연결은 유지된다
   chrome.runtime.sendMessage({ type: MSG.FRAME_HELLO }).catch(() => {});
   ZST.frame = state;
+
+  // FR-04: 고른 글을 바깥 패널의 확인 카드로 보낸다
+  if (ZST.selectAdd) ZST.selectAdd.start((payload) => ZST.toTop(MSG.SELECTION_ADD, payload).catch(() => {}));
 
   if (!ZST.detector) {
     // 확장을 다시 로드하지 않고 껐다 켜면 옛 manifest의 파일 목록으로 새 파일이 섞여 들어올 수 있다

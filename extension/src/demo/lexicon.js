@@ -1,42 +1,83 @@
-// 데모 모드용 고정 사전 (D22). API 키 없이 추출·감정 태깅 결과를 만든다. 외부로 아무것도 보내지 않는다.
-// - nodes: 시연 시나리오(조선시대 RPG)의 노드(scenario: true, 먼저 고른다)와 일반 RPG 사물. summary가 있으면 그대로 쓰고, 없으면 원문 문장으로 만든다.
-//   배경 소품(등잔·탁자 등)은 다시 쓰일 일이 드물어 넣지 않는다.
+// 데모 모드용 고정 사전 (D22, v3 D52). API 키 없이 추출·감정 태깅 결과를 만든다. 외부로 아무것도 보내지 않는다.
+// 시연 시나리오(조선시대 RPG)를 '장면'으로 적어 둔다. 답변에 장면의 키워드 조합이 나오면 미리 쓴 사건이 후보가 된다.
+// - beats: 시나리오 사건. all(모두 나와야 함) + any(하나 이상) 키워드. place는 답변에 장소가 없을 때 쓰는 기본 장소.
+//   items는 그 사건에 얽힌 물품, verb는 회상 문장에 쓰는 동사("주모가 두려워하며 감추던 장부").
+//   emotion은 문장에서 감정을 못 찾았을 때 쓰는 장면 감정.
+// - items: 시나리오 물품 + 일반 RPG 물품. 물품은 사건이나 감정과 얽혔을 때만 후보가 된다(FR-02).
+// - events: 일반 사건 낱말(장면에 없는 습격·살인 등).
+// - places / people: 장소 이름·인물 이름. 따로 노드로 만들지 않고 사건의 장소·관련 인물·회상 문장 주어로만 쓴다.
 // - emotions: 감정별 어휘(어간). 본문에 나온 개수로 감정과 강도를 정한다.
 ZST.DEMO_LEXICON = Object.freeze({
-  nodes: [
+  beats: [
+    {
+      name: '장부 감추기', all: ['장부'], any: ['감추', '감춘', '감췄', '숨기', '숨긴', '숨겨', '치마폭'],
+      place: '주막', summary: '주모가 장부를 황급히 치마폭에 감췄다', people: ['주모'], items: ['장부'], verb: '감추던', emotion: 'fear',
+    },
+    {
+      name: '옥가락지의 사연', all: ['가락지'], any: ['울', '눈물', '팔 수', '못 팔', '안 됩니다', '흐느'],
+      place: '주막', summary: '주모가 옥가락지만은 팔 수 없다며 울었다', people: ['주모'], items: ['옥가락지'], verb: '움켜쥐던', emotion: 'sadness',
+    },
+    {
+      name: '외상 부인', all: ['김 진사'], any: ['모른다', '모르오', '모르는 일', '잡아떼', '발뺌', '시치미', '버텼', '버틴'],
+      place: '주막', summary: '김 진사가 외상값 따위 모른다며 버텼다', people: ['김 진사'], items: [], verb: '', emotion: 'anger',
+    },
+    {
+      name: '사라진 여인', all: ['은장도'], any: ['사라', '떨어뜨', '달아나', '인파'],
+      place: '저잣거리', summary: '은장도를 떨어뜨린 여인이 인파 속으로 사라졌다', people: [], items: ['은장도'], verb: '떨어뜨리고 간', emotion: 'surprise',
+    },
+    {
+      name: '장부를 내던진 사또', all: ['사또', '장부'], any: ['내던', '던지', '던졌', '격분', '호통'],
+      place: '관아', summary: '사또가 장부를 보고 격분해 바닥에 내던졌다', people: ['사또'], items: ['장부'], verb: '내던졌던', emotion: 'anger',
+    },
+    {
+      name: '김 진사 소환', all: ['김 진사'], any: ['불러들', '불러 오', '끌려', '끌고', '데려', '압송', '소환'],
+      place: '관아', summary: '포졸이 김 진사를 관아로 불러들였다', people: ['김 진사', '포졸'], items: [], verb: '', emotion: 'anticipation',
+    },
+    {
+      name: '김 진사의 자백', all: ['김 진사'], any: ['자백', '실토', '털어놓', '이실직고'],
+      place: '관아', summary: '김 진사가 장부의 외상이 자기 것이라고 자백했다', people: ['김 진사'], items: ['장부'], verb: '되찾은', emotion: 'joy',
+    },
+  ],
+  items: [
     // 시연 시나리오
-    { name: '장부', kind: 'object', aliases: ['외상 장부', '외상장부'], scenario: true, summary: '김 진사의 쌀 열 섬 외상이 적힌 주막 장부. 주모가 감추려 했다.' },
-    { name: '김 진사', kind: 'person', aliases: ['김진사'], scenario: true, summary: '주막에 쌀 열 섬을 외상으로 달아 둔 양반.' },
-    { name: '주모', kind: 'person', aliases: [], scenario: true, summary: '주막을 꾸리는 여인. 장부에 대해 무언가 숨기고 있다.' },
-    { name: '주막', kind: 'place', aliases: [], scenario: true, summary: '이야기가 시작된 주막. 장부가 처음 나온 곳.' },
-    { name: '사또', kind: 'person', aliases: [], scenario: true, summary: '고을을 다스리는 수령. 관아에서 백성을 내려다본다.' },
-    { name: '관아', kind: 'place', aliases: [], scenario: true, summary: '사또가 일을 보는 관청.' },
-    { name: '포졸', kind: 'person', aliases: [], scenario: true, summary: '관아를 지키는 포졸들.' },
-    { name: '나루터', kind: 'place', aliases: [], scenario: true, summary: '강을 건너는 배가 서는 나루터.' },
-    { name: '뱃사공', kind: 'person', aliases: [], scenario: true, summary: '나루터의 뱃사공.' },
-    { name: '외상', kind: 'event', aliases: [], scenario: true, summary: '김 진사가 주막에 쌀 열 섬을 외상으로 달아 둔 일.' },
-    { name: '수결', kind: 'object', aliases: [], scenario: true, summary: '장부 귀퉁이에 남은 김 진사의 서명.' },
-    // 일반 RPG 사물·장소·사건
-    { name: '편지', kind: 'object', aliases: ['서찰', '서신'] },
-    { name: '열쇠', kind: 'object', aliases: [] },
-    { name: '지도', kind: 'object', aliases: [] },
-    { name: '단검', kind: 'object', aliases: [] },
-    { name: '반지', kind: 'object', aliases: ['가락지'] },
-    { name: '비녀', kind: 'object', aliases: [] },
-    { name: '부적', kind: 'object', aliases: [] },
-    { name: '상자', kind: 'object', aliases: ['궤짝'] },
-    { name: '인장', kind: 'object', aliases: ['옥새'] },
-    { name: '약초', kind: 'object', aliases: [] },
-    { name: '엽전', kind: 'object', aliases: [] },
-    { name: '족자', kind: 'object', aliases: [] },
-    { name: '사당', kind: 'place', aliases: [] },
-    { name: '저잣거리', kind: 'place', aliases: ['장터'] },
-    { name: '대장간', kind: 'place', aliases: [] },
-    { name: '동굴', kind: 'place', aliases: [] },
-    { name: '습격', kind: 'event', aliases: [] },
-    { name: '살인', kind: 'event', aliases: [] },
-    { name: '도난', kind: 'event', aliases: ['도둑질'] },
-    { name: '혼례', kind: 'event', aliases: [] },
+    { name: '장부', aliases: ['외상 장부', '외상장부'], scenario: true, story: "'김 진사, 쌀 열 섬 외상'이 적힌 주막의 장부" },
+    { name: '옥가락지', aliases: ['가락지'], scenario: true, story: '주모가 끝내 팔지 않은 어머니의 가락지' },
+    { name: '은장도', aliases: [], scenario: true, story: '사라진 여인이 저잣거리에 떨어뜨린 은장도' },
+    { name: '수결', aliases: [], scenario: true, story: '장부 귀퉁이에 남은 김 진사의 서명' },
+    // 일반 RPG 물품
+    { name: '편지', aliases: ['서찰', '서신'] },
+    { name: '열쇠', aliases: [] },
+    { name: '지도', aliases: [] },
+    { name: '단검', aliases: ['비수'] },
+    { name: '반지', aliases: [] },
+    { name: '비녀', aliases: [] },
+    { name: '부적', aliases: [] },
+    { name: '상자', aliases: ['궤짝'] },
+    { name: '인장', aliases: ['옥새'] },
+    { name: '약초', aliases: [] },
+    { name: '족자', aliases: [] },
+  ],
+  events: [
+    { name: '습격', aliases: [] },
+    { name: '살인', aliases: [] },
+    { name: '도난', aliases: ['도둑질'] },
+    { name: '혼례', aliases: [] },
+  ],
+  places: [
+    { name: '주막', aliases: [] },
+    { name: '관아', aliases: ['동헌'] },
+    { name: '저잣거리', aliases: ['장터'] },
+    { name: '나루터', aliases: [] },
+    { name: '사당', aliases: [] },
+    { name: '대장간', aliases: [] },
+    { name: '동굴', aliases: [] },
+  ],
+  people: [
+    { name: '김 진사', aliases: ['김진사'] },
+    { name: '주모', aliases: [] },
+    { name: '사또', aliases: [] },
+    { name: '포졸', aliases: [] },
+    { name: '뱃사공', aliases: [] },
   ],
   emotions: {
     joy: ['웃', '기뻐', '기쁘', '반갑', '반가', '즐거', '미소', '환하게', '신이 나'],

@@ -1,6 +1,6 @@
 // 확장 내부 메시지 규약. 모든 메시지는 서비스 워커를 거친다(postMessage는 쓰지 않는다).
 //   { route: 'frame' | 'top', type, payload }
-// frame/hello, extract/run, options/open 은 route 없이 서비스 워커가 직접 처리한다.
+// frame/hello, extract/run, extract/manual, settings/mode, options/open 은 route 없이 서비스 워커가 직접 처리한다.
 ZST.MSG = Object.freeze({
   FRAME_HELLO: 'frame/hello', // iframe → SW: 채팅 iframe이 준비됨
   FRAME_CONNECTED: 'frame/connected', // SW → 바깥: 새 채팅 iframe이 등록됨
@@ -8,6 +8,9 @@ ZST.MSG = Object.freeze({
   PING: 'ping', // 바깥 → iframe: 연결 확인
   MESSAGE_DONE: 'message/done', // iframe → 바깥: AI 답변 생성 완료 (FR-01)
   EXTRACT_RUN: 'extract/run', // 바깥 → SW: 답변 1개 추출 (FR-02·FR-14)
+  EXTRACT_MANUAL: 'extract/manual', // 바깥 → SW: 사용자가 고른 글로 기억 초안 만들기 (FR-04)
+  SELECTION_ADD: 'selection/add', // iframe → 바깥: 채팅에서 고른 글을 기억하기 (FR-04)
+  SETTINGS_MODE: 'settings/mode', // 바깥 → SW: 추출 방식(demo/claude)만 묻기 (API 키는 콘텐츠 스크립트로 넘기지 않는다)
   OPEN_OPTIONS: 'options/open', // 바깥 → SW: 옵션 화면 열기
 });
 

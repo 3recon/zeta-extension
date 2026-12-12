@@ -41,6 +41,17 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     );
     return true;
   }
+  if (msg.type === ZST.MSG.EXTRACT_MANUAL) {
+    ZST.extractCore.runManual(msg.payload).then(
+      (r) => sendResponse({ ok: true, ...r }),
+      (e) => sendResponse({ ok: false, code: e.code || 'unknown', error: e.message || String(e) }),
+    );
+    return true;
+  }
+  if (msg.type === ZST.MSG.SETTINGS_MODE) {
+    ZST.settings.get().then((s) => sendResponse({ ok: true, mode: s.mode }), () => sendResponse({ ok: false }));
+    return true;
+  }
   if (msg.type === ZST.MSG.OPEN_OPTIONS) {
     chrome.runtime.openOptionsPage().then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
     return true;

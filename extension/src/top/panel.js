@@ -1,9 +1,11 @@
-// 채팅 열 좌우의 패널 (FR-05 뼈대). 왼쪽 = 타임라인, 오른쪽 = 제안 노드.
+// 채팅 열 좌우의 패널. 왼쪽 = 스토리 타임라인(사건 노선도 FR-22 · 물품 도감 FR-23), 오른쪽 = 새 기억(후보 FR-03 · 수동 추가 FR-04).
 // Shadow DOM으로 제타 CSS와 분리한다. 위치는 채팅 iframe의 실제 위치를 따라간다.
+// 본문은 채팅·LLM에서 온 글이므로 innerHTML에 넣지 않고 textContent로만 넣는다(아이콘 SVG는 코드 상수).
 ZST.panel = (() => {
   const GAP = 12; // 채팅 열·창 가장자리와의 간격
   const MAX_W = 320;
-  const MIN_W = 160; // 이보다 좁으면 숨긴다 (접기 UI는 M4)
+  const MIN_W = 160; // 이보다 좁으면 숨긴다
+  const FLASH_MS = 1600;
 
   const STATUS_TEXT = {
     connecting: '연결 중',
@@ -11,11 +13,56 @@ ZST.panel = (() => {
     error: '새로고침 필요',
   };
 
-  const ICON_TIMELINE = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="6" y1="3" x2="6" y2="21"/><circle cx="6" cy="7" r="2" fill="currentColor"/><circle cx="6" cy="17" r="2" fill="currentColor"/><line x1="11" y1="7" x2="19" y2="7"/><line x1="11" y1="17" x2="17" y2="17"/></svg>';
-  const ICON_SPARK = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/></svg>';
+  const svg = (body, size = 20) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
+  const ICON = {
+    timeline: svg('<line x1="6" y1="3" x2="6" y2="21"/><circle cx="6" cy="7" r="2" fill="currentColor"/><circle cx="6" cy="17" r="2" fill="currentColor"/><line x1="11" y1="7" x2="19" y2="7"/><line x1="11" y1="17" x2="17" y2="17"/>'),
+    spark: svg('<path d="M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8z"/><path d="M19 17l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>'),
+    book: svg('<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'),
+    knife: svg('<path d="M14 4l6 6-9 9-3-3z"/><path d="M8 16l-4 4"/>'),
+    ring: svg('<circle cx="12" cy="14" r="6"/><path d="M9 5l3-3 3 3-3 3z"/>'),
+    box: svg('<path d="M21 8l-9-5-9 5 9 5z"/><path d="M3 8v8l9 5 9-5V8"/><path d="M12 13v8"/>'),
+    lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
+    flag: svg('<path d="M4 22V4a1 1 0 0 1 1-1h11l-2 4 2 4H5"/>'),
+    x: svg('<path d="M18 6L6 18M6 6l12 12"/>', 14),
+    pin: svg('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', 12),
+  };
+  // 물품 이름으로 고르는 종류 아이콘 (노드 이미지 FR-13 전까지)
+  const itemIcon = (name) => {
+    if (/장부|책|편지|서찰|서신|족자|지도|문서|일기/.test(name)) return ICON.book;
+    if (/검|칼|도$|장도|비수|창|활/.test(name)) return ICON.knife;
+    if (/반지|가락지|비녀|목걸이|팔찌|노리개/.test(name)) return ICON.ring;
+    return ICON.box;
+  };
 
   let host, root, left, right, timer;
+  const state = { tab: 'events', onlyOpen: false, view: null, demo: false, draft: null, toNow: true }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
+  const handlers = {};
 
+  // ── DOM 도구 ──────────────────────────────────────────
+  const h = (tag, props, ...children) => {
+    const e = document.createElement(tag);
+    for (const [k, v] of Object.entries(props || {})) {
+      if (v == null || v === false) continue;
+      if (k === 'class') e.className = v;
+      else if (k === 'data') Object.assign(e.dataset, v);
+      else if (k === 'vars') Object.entries(v).forEach(([n, x]) => e.style.setProperty(n, x));
+      else if (k === 'html') e.innerHTML = v; // 코드 상수(아이콘)에만 쓴다
+      else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+      else e.setAttribute(k, v === true ? '' : v);
+    }
+    children.flat(Infinity).forEach((c) => { if (c != null && c !== false) e.append(c instanceof Node ? c : String(c)); });
+    return e;
+  };
+  const $ = (sel) => root.querySelector(sel);
+  const emoColor = (k) => (ZST.EMO.info[k] || ZST.EMO.info.anticipation).color;
+  const emoChip = (e) => h('span', { class: 'emo-chip', vars: { '--emo': emoColor(e.emotion) } }, ZST.EMO.info[e.emotion].ko);
+  const stripQuotes = (s) => ZST.norm(s).replace(/^["'“‘(]+|["'”’)]+$/g, '');
+  const linked = (a, b) => [b.name, ...(b.aliases || [])].some((x) => (a.links || []).some((l) => ZST.memKey(l) === ZST.memKey(x)));
+  const related = (node, pool) => pool.filter((o) => linked(node, o) || linked(o, node));
+  const emptyBox = (icon, title, desc, ...extra) => h('div', { class: 'empty' },
+    h('div', { class: 'empty-icon', html: icon }), h('div', { class: 'empty-title' }, title), h('div', { class: 'empty-desc' }, desc), ...extra);
+
+  // ── 뼈대 ──────────────────────────────────────────────
   const build = () => {
     host = document.createElement('div');
     host.id = 'zst-root';
@@ -25,28 +72,28 @@ ZST.panel = (() => {
       <style>${ZST.theme.css}</style>
       <aside class="panel" data-side="left" hidden aria-label="스토리 타임라인">
         <header class="head">
-          <span class="title">타임라인</span>
+          <span class="title">스토리 타임라인</span>
+          <span class="chip count" data-role="turn" hidden></span>
           <span class="chip" data-role="status" data-state="connecting"><i class="dot"></i><span data-role="status-text">연결 중</span></span>
         </header>
-        <div class="body">
-          <div class="empty">
-            <div class="empty-icon">${ICON_TIMELINE}</div>
-            <div class="empty-title">아직 노드가 없어요</div>
-            <div class="empty-desc">대화에 나온 사물·장소·인물·사건이 여기에 시간순으로 쌓여요.</div>
-          </div>
-        </div>
+        <nav class="tabs" role="tablist">
+          <button type="button" class="tab" role="tab" data-tab="events">사건 <span class="n" data-role="events-n">0</span></button>
+          <button type="button" class="tab" role="tab" data-tab="items">물품 <span class="n" data-role="items-n">0</span></button>
+        </nav>
+        <div class="body" data-role="left-body"></div>
         <footer class="foot" data-role="room"></footer>
       </aside>
-      <aside class="panel" data-side="right" hidden aria-label="제안 노드">
+      <aside class="panel" data-side="right" hidden aria-label="새 기억">
         <header class="head">
-          <span class="title">제안 노드</span>
+          <span class="title">새 기억</span>
           <span class="chip count" data-role="count">0</span>
         </header>
         <div class="body">
+          <section class="draft" data-role="draft" hidden></section>
           <div class="empty" data-role="suggest-empty">
-            <div class="empty-icon">${ICON_SPARK}</div>
-            <div class="empty-title">제안을 기다리는 중이에요</div>
-            <div class="empty-desc">AI 답변이 끝나면 기억해 둘 만한 후보가 여기에 떠요.</div>
+            <div class="empty-icon">${ICON.spark}</div>
+            <div class="empty-title">새 기억을 기다리는 중이에요</div>
+            <div class="empty-desc">AI 답변이 끝나면 기억해 둘 만한 사건과 물품이 여기에 떠요. 채팅에서 글을 골라 직접 기억할 수도 있어요.</div>
           </div>
           <ul class="list" data-role="suggest-list" hidden></ul>
         </div>
@@ -58,7 +105,13 @@ ZST.panel = (() => {
     `;
     left = root.querySelector('[data-side="left"]');
     right = root.querySelector('[data-side="right"]');
+    root.querySelectorAll('.tab').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+    // 입력 칸에서 친 키가 제타 페이지 단축키로 새지 않게 한다
+    ['keydown', 'keyup', 'keypress'].forEach((t) => root.addEventListener(t, (ev) => {
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test(ev.target.tagName)) ev.stopPropagation();
+    }));
     document.documentElement.appendChild(host);
+    renderLeft();
   };
 
   // 채팅 iframe 기준으로 좌우 빈 공간에 맞춘다
@@ -90,13 +143,13 @@ ZST.panel = (() => {
     timer = setInterval(layout, 500); // iframe이 늦게 생기거나 교체되는 경우 대비
   };
 
-  const setStatus = (state, detail) => {
+  const setStatus = (st, detail) => {
     if (!root) return;
     const chip = root.querySelector('[data-role="status"]');
-    chip.dataset.state = state;
+    chip.dataset.state = st;
     chip.title = detail || '';
-    root.querySelector('[data-role="status-text"]').textContent = STATUS_TEXT[state] || state;
-    document.documentElement.dataset.zstStatus = state; // 자동화 검증용
+    root.querySelector('[data-role="status-text"]').textContent = STATUS_TEXT[st] || st;
+    document.documentElement.dataset.zstStatus = st; // 자동화 검증용
   };
 
   const foot = { roomId: null, saved: null };
@@ -112,7 +165,11 @@ ZST.panel = (() => {
   const setRoom = (roomId) => {
     foot.roomId = roomId;
     foot.saved = null;
+    state.view = null;
+    state.draft = null;
+    state.toNow = true;
     renderFoot();
+    if (root) { renderLeft(); renderRight(); renderDraft(); }
     layout();
   };
 
@@ -123,38 +180,199 @@ ZST.panel = (() => {
     document.documentElement.dataset.zstSaved = String(n); // 자동화 검증용
   };
 
-  // FR-02·FR-14 결과 표시 (M3: 간단한 목록. 확정·무시 카드는 M4 FR-03)
-  // 본문은 채팅·LLM에서 온 글이므로 innerHTML을 쓰지 않고 textContent로만 넣는다.
-  const el = (tag, cls, text) => {
-    const e = document.createElement(tag);
-    if (cls) e.className = cls;
-    if (text != null) e.textContent = text;
-    return e;
-  };
+  const setDemo = (on) => { state.demo = !!on; if (root) renderLeft(); };
 
-  const nodeItem = (n) => {
-    const info = ZST.EMO.info[n.emotion.emotion];
-    const li = el('li', 'item');
-    li.dataset.nodeId = n.id;
-    li.dataset.emotion = n.emotion.emotion;
-    li.style.setProperty('--emo', info.color);
-    const top = el('div', 'item-top');
-    top.append(el('span', 'kind', ZST.KIND.ko[n.kind]), el('span', 'name', n.name), el('span', 'turn', `${n.turn}턴`));
-    const emo = el('div', 'emo');
-    emo.append(el('i', 'emo-dot'), el('span', 'emo-label', `${info.ko} ${n.emotion.intensity}`), el('span', 'emo-who', n.emotion.speaker));
-    li.append(top, emo, el('div', 'summary', n.summary));
-    li.title = n.reinject;
-    return li;
-  };
+  // ── 왼쪽: 사건 노선도 (FR-22) ─────────────────────────
+  function eventsView(v) {
+    if (!v.events.length) return eventsEmpty(v);
+    // 장소가 없는 사건은 앞 역의 장소를 흐리게 이어받는다
+    let lastPlace = '';
+    const stations = v.events.map((ev) => {
+      const inherited = !ev.place;
+      const place = ev.place || lastPlace;
+      if (ev.place) lastPlace = ev.place;
+      return { ev, place, inherited };
+    });
+    const curId = v.events[v.events.length - 1].id;
+    const list = state.onlyOpen ? stations.filter((s) => s.ev.state !== 'resolved') : stations;
 
-  const setSuggestions = (nodes) => {
+    const filter = h('div', { class: 'filter' },
+      h('span', null, '장소를 따라 이어진 사건'),
+      h('button', {
+        type: 'button', class: `toggle${state.onlyOpen ? ' on' : ''}`, data: { role: 'open-only' }, 'aria-pressed': String(state.onlyOpen),
+        onclick: () => { state.onlyOpen = !state.onlyOpen; renderLeft(); },
+      }, '진행 중만'));
+
+    const line = h('ol', { class: 'line', data: { role: 'event-line' } }, list.map(({ ev, place, inherited }) => {
+      const cur = ev.id === curId;
+      const turns = ev.lastTurn && ev.lastTurn !== ev.turn ? `${ev.turn}턴 · ${ev.lastTurn}턴 다시 등장` : `${ev.turn}턴`;
+      const items = related(ev, v.items);
+      return h('li', { class: `stop${cur ? ' cur' : ''}${ev.state === 'resolved' ? ' done' : ''}`, data: { nodeId: ev.id, kind: 'event' } },
+        h('i', { class: 'pin' }),
+        h('div', { class: 'place' },
+          h('span', { class: `place-name${inherited ? ' inherited' : ''}`, title: inherited ? '앞 장면의 장소를 이어받았어요' : null }, place || '장소 미상'),
+          h('span', { class: 'turn' }, turns),
+          cur ? h('span', { class: 'here' }, '지금 위치') : null),
+        h('div', { class: 'ev', vars: { '--emo': emoColor(ev.emotion.emotion) } },
+          h('div', { class: 'ev-name' }, ev.name),
+          h('div', { class: 'ev-text' }, ev.summary),
+          h('div', { class: 'meta' },
+            emoChip(ev.emotion),
+            h('span', { class: `st st-${ev.state}` }, ZST.EVENT_STATE.ko[ev.state] || ''),
+            items.map((it) => h('button', {
+              type: 'button', class: 'itemchip', data: { goto: it.id }, title: `물품 도감에서 ${it.name} 보기`,
+              onclick: () => reveal(it.id),
+            }, h('span', { class: 'ico-s', html: itemIcon(it.name) }), it.name)))));
+    }));
+    return [filter, list.length ? line : h('div', { class: 'empty-note' }, '진행 중인 사건이 없어요.')];
+  }
+
+  function eventsEmpty(v) {
+    const canSeed = state.demo && !v.items.length;
+    return emptyBox(ICON.timeline, '아직 사건이 없어요', '오른쪽 후보를 누르면 사건이 장소를 따라 역으로 이어져요.',
+      canSeed ? h('button', { type: 'button', class: 'btn sm', data: { role: 'seed' }, onclick: () => handlers.onSeed && handlers.onSeed() }, '시연용 이야기 불러오기') : null,
+      canSeed ? h('div', { class: 'empty-desc' }, '조선시대 RPG 1~41턴의 사건 6개와 물품 3개를 채워요.') : null);
+  }
+
+  // ── 왼쪽: 물품 도감 (FR-23) ───────────────────────────
+  const MAX_JOURNEY = 6;
+  function itemsView(v) {
+    const head = h('div', { class: 'dex-head' }, h('b', null, '물품 도감'), h('span', null, `${v.items.length}개 · 사건과 감정이 얽힌 물건`));
+    const cards = v.items.map((it) => {
+      const apps = it.appearances.slice(-MAX_JOURNEY);
+      const evs = related(it, v.events);
+      return h('article', { class: `mem${it.complete ? ' complete' : ''}`, data: { nodeId: it.id, kind: 'item' } },
+        h('div', { class: 'mem-top' },
+          h('div', { class: 'ico', html: itemIcon(it.name) }),
+          h('div', { class: 'mem-text' }, h('div', { class: 'nm' }, it.name), h('div', { class: 'ctx' }, it.summary))),
+        it.quote ? h('div', { class: 'quote' }, stripQuotes(it.quote)) : null,
+        h('div', { class: 'flow', data: { role: 'journey' } },
+          it.appearances.length > MAX_JOURNEY ? h('span', { class: 'arrow' }, '…') : null,
+          apps.map((a, i) => [
+            i ? h('span', { class: 'arrow' }, '→') : null,
+            h('span', { class: 'step', title: [a.place, stripQuotes(a.quote)].filter(Boolean).join(' · ') }, emoChip(a.emotion), h('span', { class: 'step-turn' }, `${a.turn}턴`)),
+          ]),
+          it.complete ? h('span', { class: 'complete-tag' }, '이야기 완성') : null),
+        evs.length ? h('div', { class: 'links' }, h('span', { class: 'links-label' }, '얽힌 사건'),
+          evs.map((ev) => h('button', {
+            type: 'button', class: 'evchip', data: { goto: ev.id }, title: `사건 노선도에서 ${ev.name} 보기`,
+            onclick: () => reveal(ev.id),
+          }, h('span', { class: 'ico-s', html: ICON.flag }), ev.name))) : null);
+    });
+    const locked = h('div', { class: 'mem locked' }, h('div', { class: 'ico', html: ICON.lock }), h('div', { class: 'locked-text' }, '이야기가 이어지면 새 물품이 등록돼요'));
+    return [head, ...cards, locked];
+  }
+
+  function renderLeft() {
     if (!root) return;
-    const list = root.querySelector('[data-role="suggest-list"]');
-    list.replaceChildren(...nodes.map(nodeItem));
+    const v = state.view || { events: [], items: [], turn: 0 };
+    root.querySelectorAll('.tab').forEach((b) => {
+      const on = b.dataset.tab === state.tab;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', String(on));
+    });
+    $('[data-role="events-n"]').textContent = String(v.events.length);
+    $('[data-role="items-n"]').textContent = String(v.items.length);
+    const turnChip = $('[data-role="turn"]');
+    turnChip.hidden = !v.turn;
+    turnChip.textContent = `${v.turn}턴`;
+    const body = $('[data-role="left-body"]');
+    const top = body.scrollTop;
+    body.dataset.tab = state.tab;
+    body.replaceChildren(...[state.tab === 'events' ? eventsView(v) : itemsView(v)].flat());
+    if (state.tab === 'events' && state.toNow && v.events.length) {
+      body.scrollTop = body.scrollHeight; // 노선도는 맨 아래가 지금 위치다
+      state.toNow = false;
+    } else {
+      body.scrollTop = top;
+    }
+    const d = document.documentElement.dataset; // 자동화 검증용
+    d.zstEvents = String(v.events.length);
+    d.zstItems = String(v.items.length);
+  }
+
+  const setTab = (tab) => {
+    if (state.tab === tab) return;
+    state.tab = tab;
+    state.toNow = tab === 'events';
+    $('[data-role="left-body"]').scrollTop = 0;
+    renderLeft();
+  };
+
+  // 카드로 이동해 강조한다 (탭 사이 이동, 확정 직후)
+  function reveal(id) {
+    if (!root || !state.view) return;
+    const node = [...state.view.events, ...state.view.items].find((n) => n.id === id);
+    if (!node) return;
+    if (node.kind === 'event' && state.onlyOpen && node.state === 'resolved') state.onlyOpen = false;
+    setTab(node.kind === 'event' ? 'events' : 'items');
+    state.toNow = false;
+    renderLeft();
+    const el = $(`[data-role="left-body"] [data-node-id="${CSS.escape(id)}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    flash(el);
+  }
+
+  const flash = (el) => {
+    el.classList.remove('flash');
+    void el.offsetWidth; // 애니메이션 다시 시작
+    el.classList.add('flash');
+    setTimeout(() => el.classList.remove('flash'), FLASH_MS);
+  };
+
+  // 다시 등장한 기억(FR-08)을 탭을 바꾸지 않고 살짝 강조한다
+  const pulse = (ids) => {
+    if (!root) return;
+    ids.forEach((id) => {
+      const el = $(`[data-role="left-body"] [data-node-id="${CSS.escape(id)}"]`);
+      if (el) flash(el);
+    });
+  };
+
+  // ── 오른쪽: 후보 (FR-03) ─────────────────────────────
+  function candItem(n, v) {
+    const info = ZST.EMO.info[n.emotion.emotion];
+    const remain = Math.max(1, v.expireTurns - (v.turn - n.suggestedTurn));
+    const confirm = () => handlers.onConfirm && handlers.onConfirm(n.id);
+    return h('li', {
+      class: 'cand', role: 'button', tabindex: '0', title: '눌러서 기억하기', data: { nodeId: n.id, emotion: n.emotion.emotion, kind: n.kind },
+      vars: { '--emo': info.color },
+      onclick: confirm,
+      onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); confirm(); } },
+    },
+      h('div', { class: 'cand-top' },
+        h('span', { class: 'kind' }, ZST.KIND.ko[n.kind]),
+        h('span', { class: 'name' }, n.name),
+        h('button', {
+          type: 'button', class: 'x', 'aria-label': `${n.name} 넘기기`, title: '넘기기', html: ICON.x, data: { role: 'dismiss' },
+          onclick: (e) => { e.stopPropagation(); if (handlers.onDismiss) handlers.onDismiss(n.id); },
+        })),
+      h('div', { class: 'emo' }, h('i', { class: 'emo-dot' }), h('span', { class: 'emo-label' }, `${info.ko} ${n.emotion.intensity}`), h('span', { class: 'emo-who' }, n.emotion.speaker)),
+      h('div', { class: 'summary' }, n.summary),
+      h('div', { class: 'cand-foot' },
+        h('span', { class: 'turn' }, [`${n.lastTurn || n.turn}턴`, n.kind === 'event' && n.place ? n.place : ''].filter(Boolean).join(' · ')),
+        h('span', { class: 'expire', data: { left: String(remain) } }, remain === 1 ? '다음 턴에 사라져요' : `${remain}턴 뒤 사라져요`)));
+  }
+
+  function renderRight() {
+    if (!root) return;
+    const list = $('[data-role="suggest-list"]');
+    const nodes = state.view ? state.view.suggested : [];
+    list.replaceChildren(...nodes.map((n) => candItem(n, state.view)));
     list.hidden = !nodes.length;
-    root.querySelector('[data-role="suggest-empty"]').hidden = !!nodes.length;
-    root.querySelector('[data-role="count"]').textContent = String(nodes.length);
+    $('[data-role="suggest-empty"]').hidden = !!nodes.length || !!state.draft;
+    $('[data-role="count"]').textContent = String(nodes.length);
     document.documentElement.dataset.zstSuggest = String(nodes.length); // 자동화 검증용
+  }
+
+  // 저장소의 화면용 값(store.view)으로 양쪽 패널을 다시 그린다
+  const render = (view) => {
+    if (view && view.events.length && !(state.view && state.view.events.length)) state.toNow = true; // 첫 사건이 생기면(불러오기 포함)
+    state.view = view;
+    if (view) setSaved(view.aiCount);
+    renderLeft();
+    renderRight();
   };
 
   const setExtractState = (st) => {
@@ -162,16 +380,112 @@ ZST.panel = (() => {
     const box = root.querySelector('[data-role="extract"]');
     box.dataset.state = st ? st.state : '';
     if (!st) box.textContent = '';
-    else if (st.state === 'running') box.textContent = '후보를 찾는 중이에요…';
+    else if (st.state === 'running') box.textContent = '기억할 것을 찾는 중이에요…';
     else if (st.state === 'error') box.textContent = `추출 실패 · ${st.error}`;
-    else box.textContent = `${{ claude: 'Claude', local: '온디바이스' }[st.source] || '사전'} · 후보 ${st.count}개 찾음`;
+    else {
+      const src = { claude: 'Claude', local: '온디바이스' }[st.source] || '데모 모드';
+      box.textContent = st.merged ? `${src} · 후보 ${st.count - st.merged}개 · 다시 등장 ${st.merged}개` : `${src} · 후보 ${st.count}개 찾음`;
+    }
     document.documentElement.dataset.zstExtract = st ? st.state : ''; // 자동화 검증용
   };
 
+  // ── 오른쪽: 기억하기 확인 카드 (FR-04) ───────────────
+  // draft: { status: 'loading' | 'ready', selection, ref, node, error }
+  const openDraft = (selection, ref) => {
+    state.draft = { status: 'loading', selection, ref, node: null, error: null };
+    renderDraft();
+    renderRight();
+  };
+  const fillDraft = (node, error) => {
+    if (!state.draft) return;
+    state.draft.status = 'ready';
+    state.draft.node = node;
+    state.draft.error = error || null;
+    renderDraft();
+  };
+  const closeDraft = () => {
+    state.draft = null;
+    renderDraft();
+    renderRight();
+  };
+
+  function renderDraft() {
+    if (!root) return;
+    const box = $('[data-role="draft"]');
+    const d = state.draft;
+    box.hidden = !d;
+    document.documentElement.dataset.zstDraft = d ? d.status : ''; // 자동화 검증용
+    if (!d) { box.replaceChildren(); return; }
+    const src = h('div', { class: 'draft-src' }, `“${d.selection.length > 60 ? `${d.selection.slice(0, 60)}…` : d.selection}”`);
+    const headEl = h('div', { class: 'draft-head' }, h('span', { class: 'draft-title' }, '기억하기'),
+      h('button', { type: 'button', class: 'x', 'aria-label': '닫기', html: ICON.x, onclick: closeDraft }));
+    if (d.status === 'loading') {
+      box.replaceChildren(headEl, src, h('div', { class: 'draft-loading' }, '고른 글로 내용을 채우는 중이에요…'));
+      return;
+    }
+    const n = d.node || { kind: 'event', name: '', summary: '', place: '', emotion: { speaker: ZST.NARRATOR, emotion: 'anticipation', intensity: 1 } };
+    const draft = { kind: n.kind, emotion: n.emotion.emotion, intensity: n.emotion.intensity };
+    const seg = (field, options, cur, onPick) => h('div', { class: 'seg', role: 'radiogroup', data: { field } }, options.map(([val, label]) => h('button', {
+      type: 'button', role: 'radio', class: 'seg-btn', 'aria-checked': String(val === cur), data: { value: String(val) },
+      onclick: (e) => {
+        e.currentTarget.parentElement.querySelectorAll('.seg-btn').forEach((b) => b.setAttribute('aria-checked', String(b === e.currentTarget)));
+        onPick(val);
+      },
+    }, label)));
+    const summaryLabel = h('span', null, n.kind === 'item' ? '사연 한 줄' : '무슨 일이 있었나요');
+    const placeRow = h('label', { class: 'field', hidden: n.kind === 'item' }, h('span', null, '장소'),
+      h('input', { type: 'text', data: { field: 'place' }, maxlength: '30', value: n.place || '', placeholder: '예: 주막' }));
+    const setKind = (k) => {
+      draft.kind = k;
+      summaryLabel.textContent = k === 'item' ? '사연 한 줄' : '무슨 일이 있었나요';
+      placeRow.hidden = k === 'item';
+    };
+    const err = h('div', { class: 'draft-err', data: { role: 'draft-error' }, hidden: !d.error }, d.error ? `자동으로 채우지 못했어요 · ${d.error}` : '');
+    const nameInput = h('input', { type: 'text', data: { field: 'name' }, maxlength: '40', value: n.name || '', placeholder: '예: 장부' });
+    const summaryInput = h('textarea', { data: { field: 'summary' }, rows: '2', maxlength: '200' });
+    summaryInput.value = n.summary || '';
+    const emoSelect = h('select', { data: { field: 'emotion' } }, ZST.EMO.keys.map((k) => h('option', { value: k, selected: k === draft.emotion }, ZST.EMO.info[k].ko)));
+    emoSelect.addEventListener('change', () => { draft.emotion = emoSelect.value; });
+
+    const save = () => {
+      const name = ZST.norm(nameInput.value);
+      if (!name) { err.hidden = false; err.textContent = '이름을 적어 주세요.'; nameInput.focus(); return; }
+      const out = {
+        ...n,
+        kind: draft.kind,
+        name,
+        summary: ZST.norm(summaryInput.value) || name,
+        place: draft.kind === 'event' ? ZST.norm(placeRow.querySelector('input').value) : '',
+        emotion: { speaker: n.emotion.speaker || ZST.NARRATOR, emotion: draft.emotion, intensity: draft.intensity },
+        quote: n.quote || d.selection,
+        reinject: n.reinject || ZST.norm(summaryInput.value) || name,
+      };
+      if (handlers.onDraftSave) handlers.onDraftSave(out, d.ref);
+    };
+
+    box.replaceChildren(
+      headEl, src, err,
+      seg('kind', [['event', '사건'], ['item', '물품']], n.kind, setKind),
+      h('label', { class: 'field' }, h('span', null, '이름'), nameInput),
+      h('label', { class: 'field' }, summaryLabel, summaryInput),
+      placeRow,
+      h('div', { class: 'field' }, h('span', null, '감정'),
+        h('div', { class: 'emo-row' }, emoSelect, seg('intensity', [[1, '약'], [2, '중'], [3, '강']], draft.intensity, (x) => { draft.intensity = x; }))),
+      h('div', { class: 'acts' },
+        h('button', { type: 'button', class: 'btn sm ghost', data: { act: 'cancel' }, onclick: closeDraft }, '취소'),
+        h('button', { type: 'button', class: 'btn sm primary', data: { act: 'save' }, onclick: save }, '저장')),
+    );
+    nameInput.focus({ preventScroll: true });
+  }
+
+  const on = (name, fn) => { handlers[name] = fn; };
   const onOpenOptions = (fn) => {
     if (!root) build();
     root.querySelector('[data-role="options"]').addEventListener('click', fn);
   };
 
-  return { mount, layout, setStatus, setRoom, setSaved, setSuggestions, setExtractState, onOpenOptions };
+  return {
+    mount, layout, setStatus, setRoom, setSaved, setDemo, render, reveal, pulse, setExtractState,
+    openDraft, fillDraft, closeDraft, on, onOpenOptions,
+  };
 })();

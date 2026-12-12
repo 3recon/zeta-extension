@@ -1,10 +1,12 @@
-// FR-02·FR-14: 답변 1개 → 후보 노드 0~3개 + 화자별 감정 태그. 메시지당 추출기 호출은 1회.
-// 데모(D22)와 Claude(D23) 결과를 같은 형식으로 고르고 검사한다(D25·D26).
+// FR-02·FR-14: 답변 1개 → 기억 후보(사건·물품) 0~3개 + 화자별 감정 태그. 메시지당 추출기 호출은 1회.
+// 데모(D22)와 Claude(D23) 결과를 같은 형식으로 고르고 검사한다(D25·D26, v3 D51).
+// 이미 있는 기억이 다시 나오면 같은 이름으로 돌려받는다. 합치기(FR-08)는 바깥 페이지 저장소가 한다.
 ZST.extractCore = (() => {
   const MAX_NODES = 3;
   const str = (v, max) => ZST.norm(v).slice(0, max);
+  const strs = (v, max, n) => (Array.isArray(v) ? v : []).map((x) => str(x, max)).filter(Boolean).slice(0, n);
 
-  // 원문에 실제로 있는 문장만 quote로 둔다(M6 원문 이동에 쓴다). 없으면 이름이 든 문장, 그것도 없으면 첫 문장.
+  // 원문에 실제로 있는 문장만 quote로 둔다(M7 원문 이동에 쓴다). 없으면 이름이 든 문장, 그것도 없으면 첫 문장.
   const fixQuote = (quote, name, text) => {
     const q = ZST.norm(quote);
     if (q && text.includes(q)) return q;
@@ -12,51 +14,85 @@ ZST.extractCore = (() => {
     return sents.find((s) => name && s.includes(name)) || sents[0] || text.slice(0, 120);
   };
 
-  function normalize(raw, { text, existingNames = [] }) {
+  const normEmotion = (em, fallback) => (em && ZST.EMO.isKey(em.emotion)
+    ? { speaker: str(em.speaker, 40) || ZST.NARRATOR, emotion: em.emotion, intensity: ZST.EMO.clampIntensity(em.intensity) }
+    : { ...fallback });
+
+  // 후보 1개 검사. 잘못된 종류·빈 이름이면 null
+  function normNode(n, i, text, fallbackEmotion) {
+    if (!n) return null;
+    const kind = ZST.KIND.migrate(n.kind);
+    const name = str(n.name, 40);
+    if (!kind || !name) return null;
+    const em = n.emotion && typeof n.emotion === 'object' ? n.emotion : { speaker: n.speaker, emotion: n.emotion, intensity: n.intensity };
+    const summary = str(n.summary, 200) || name;
+    return {
+      kind,
+      name,
+      aliases: strs(n.aliases, 40, 5).filter((a) => ZST.memKey(a) !== ZST.memKey(name)),
+      summary,
+      place: str(n.place, 30),
+      people: kind === 'event' ? strs(n.people, 40, 6) : [],
+      state: kind === 'event' && n.state === 'resolved' ? 'resolved' : 'open',
+      links: strs(n.links, 40, 6),
+      quote: fixQuote(n.quote, name, text).slice(0, 300),
+      emotion: normEmotion(em, fallbackEmotion),
+      reinject: str(n.reinject, 200) || summary,
+      order: typeof n.order === 'number' ? n.order : i,
+    };
+  }
+
+  function normalize(raw, { text }) {
     const emotions = (Array.isArray(raw.emotions) ? raw.emotions : [])
       .filter((e) => e && ZST.EMO.isKey(e.emotion))
-      .map((e) => ({ speaker: str(e.speaker, 40) || ZST.NARRATOR, emotion: e.emotion, intensity: ZST.EMO.clampIntensity(e.intensity) }));
+      .map((e) => normEmotion(e));
     if (!emotions.length) emotions.push({ speaker: ZST.NARRATOR, emotion: 'anticipation', intensity: 1 });
 
-    const taken = new Set(existingNames.map((n) => ZST.norm(n)));
+    const seen = new Set();
     const nodes = [];
     (Array.isArray(raw.nodes) ? raw.nodes : []).forEach((n, i) => {
-      if (!n) return;
-      const name = str(n.name, 40);
-      if (!name || taken.has(name) || !ZST.KIND.isKey(n.kind)) return;
-      const em = n.emotion && typeof n.emotion === 'object' ? n.emotion : { speaker: n.speaker, emotion: n.emotion, intensity: n.intensity };
-      const emotion = ZST.EMO.isKey(em.emotion)
-        ? { speaker: str(em.speaker, 40) || ZST.NARRATOR, emotion: em.emotion, intensity: ZST.EMO.clampIntensity(em.intensity) }
-        : { ...emotions[0] };
-      taken.add(name);
-      nodes.push({
-        kind: n.kind,
-        name,
-        summary: str(n.summary, 200) || name,
-        quote: fixQuote(n.quote, name, text).slice(0, 300),
-        emotion,
-        reinject: str(n.reinject, 200) || name,
-        order: typeof n.order === 'number' ? n.order : i,
-      });
+      const v = normNode(n, i, text, emotions[0]);
+      if (!v || seen.has(ZST.memKey(v.name))) return;
+      seen.add(ZST.memKey(v.name));
+      nodes.push(v);
     });
-    // FR-16: 강도 높은 장면 먼저, 같으면 나온 순서
+    // 강도 높은 장면 먼저, 같으면 나온 순서
     nodes.sort((a, b) => b.emotion.intensity - a.emotion.intensity || a.order - b.order);
     return { emotions, nodes: nodes.slice(0, MAX_NODES).map(({ order, ...n }) => n) };
   }
 
-  // 입력: { text, segments, userText, existingNames }
-  async function run(input) {
+  async function claudeSettings() {
     const s = await ZST.settings.get();
-    if (s.mode === 'claude') {
-      if (!s.consent) throw new ZST.llm.LlmError('consent', '옵션 화면에서 대화 전송에 동의해야 Claude로 추출할 수 있어요.');
-      if (!s.apiKey) throw new ZST.llm.LlmError('auth', '옵션 화면에서 API 키를 넣어 주세요.');
+    if (s.mode !== 'claude') return null;
+    if (!s.consent) throw new ZST.llm.LlmError('consent', '옵션 화면에서 대화 전송에 동의해야 Claude로 추출할 수 있어요.');
+    if (!s.apiKey) throw new ZST.llm.LlmError('auth', '옵션 화면에서 API 키를 넣어 주세요.');
+    return s;
+  }
+
+  // 입력: { text, segments, userText, memory, place }
+  async function run(input) {
+    const s = await claudeSettings();
+    if (s) {
       const raw = await ZST.llm.extract({ apiKey: s.apiKey, model: s.model, input });
       return { source: 'claude', model: raw.model || s.model, ...normalize(raw, input) };
     }
-    // 키 없음(기본): 노드는 사전, 감정은 온디바이스 모델(D34). 모델을 못 쓰면 사전 감정으로 내려간다.
+    // 키 없음(기본): 기억은 사전, 감정은 온디바이스 모델(D34, 모델 파일이 없으면 사전 감정). FR-21은 보류.
     const scored = await modelScorer(input).catch(() => null);
     const raw = ZST.demo.extract(input, scored ? scored.score : undefined);
     return { source: scored ? 'local' : 'demo', modelMs: scored ? Math.round(scored.ms) : undefined, ...normalize(raw, input) };
+  }
+
+  // FR-04 수동 추가: 사용자가 고른 글 → 기억 초안 1개. 입력: { selection, text, segments, memory, place }
+  // Claude 모드에서는 사용자가 버튼을 눌렀을 때만 고른 글로 1회 호출한다.
+  async function runManual(input) {
+    const s = await claudeSettings();
+    const fallback = () => normNode(ZST.demo.manual(input), 0, input.text, { speaker: ZST.NARRATOR, emotion: 'anticipation', intensity: 1 });
+    if (s) {
+      const raw = await ZST.llm.extract({ apiKey: s.apiKey, model: s.model, input, manual: true });
+      const node = normalize(raw, input).nodes[0];
+      return { source: 'claude', node: node || fallback() };
+    }
+    return { source: 'demo', node: fallback() };
   }
 
   // 답변의 모든 문장을 한 번에 분류하고, 블록·문장 단위 감정 판정 함수를 돌려준다
@@ -76,5 +112,5 @@ ZST.extractCore = (() => {
     return { score, ms };
   }
 
-  return { run, normalize, fixQuote };
+  return { run, runManual, normalize, fixQuote };
 })();

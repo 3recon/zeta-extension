@@ -189,15 +189,80 @@ export function suggestState(page) {
       count: r.querySelector('[data-role="count"]')?.textContent,
       extract: r.querySelector('[data-role="extract"]')?.textContent,
       extractState: r.querySelector('[data-role="extract"]')?.dataset.state,
-      items: [...r.querySelectorAll('[data-role="suggest-list"] .item')].map((li) => ({
+      items: [...r.querySelectorAll('[data-role="suggest-list"] .cand')].map((li) => ({
+        id: li.dataset.nodeId,
         kind: li.querySelector('.kind')?.textContent,
         name: li.querySelector('.name')?.textContent,
         emo: li.querySelector('.emo-label')?.textContent,
         who: li.querySelector('.emo-who')?.textContent,
         border: getComputedStyle(li).borderLeftColor,
+        borderStyle: getComputedStyle(li).borderTopStyle,
+        opacity: Number(getComputedStyle(li).opacity),
+        expire: li.querySelector('.expire')?.textContent,
+        summary: li.querySelector('.summary')?.textContent,
       })),
     };
   });
+}
+
+// 왼쪽 패널(사건 노선도·물품 도감)과 기억하기 카드 상태 (M4)
+export function memoryState(page) {
+  return page.evaluate(() => {
+    const r = document.getElementById('zst-root')?.shadowRoot;
+    if (!r) return null;
+    const txt = (el, sel) => el.querySelector(sel)?.textContent ?? null;
+    const body = r.querySelector('[data-role="left-body"]');
+    return {
+      tab: body.dataset.tab,
+      tabOn: r.querySelector('.tab.on')?.dataset.tab,
+      tabOnBg: r.querySelector('.tab.on') && getComputedStyle(r.querySelector('.tab.on')).backgroundColor,
+      eventsN: txt(r, '[data-role="events-n"]'),
+      itemsN: txt(r, '[data-role="items-n"]'),
+      turn: r.querySelector('[data-role="turn"]').hidden ? null : txt(r, '[data-role="turn"]'),
+      openOnly: r.querySelector('[data-role="open-only"]')?.getAttribute('aria-pressed') ?? null,
+      seedButton: !!r.querySelector('[data-role="seed"]'),
+      stations: [...r.querySelectorAll('.stop')].map((li) => ({
+        id: li.dataset.nodeId,
+        name: txt(li, '.ev-name'),
+        text: txt(li, '.ev-text'),
+        place: txt(li, '.place-name'),
+        inherited: li.querySelector('.place-name').classList.contains('inherited'),
+        turn: txt(li, '.place .turn'),
+        cur: li.classList.contains('cur'),
+        here: txt(li, '.here'),
+        state: txt(li, '.st'),
+        emo: txt(li, '.emo-chip'),
+        border: getComputedStyle(li.querySelector('.ev')).borderLeftColor,
+        items: [...li.querySelectorAll('.itemchip')].map((c) => c.textContent),
+        flash: li.classList.contains('flash'),
+      })),
+      items: [...r.querySelectorAll('.mem:not(.locked)')].map((a) => ({
+        id: a.dataset.nodeId,
+        name: txt(a, '.nm'),
+        story: txt(a, '.ctx'),
+        quote: txt(a, '.quote'),
+        journey: [...a.querySelectorAll('.step')].map((st) => `${st.querySelector('.emo-chip').textContent} ${st.querySelector('.step-turn').textContent}`),
+        complete: !!a.querySelector('.complete-tag'),
+        links: [...a.querySelectorAll('.evchip')].map((c) => c.textContent),
+        flash: a.classList.contains('flash'),
+      })),
+      locked: txt(r, '.mem.locked'),
+      emptyTitle: txt(body, '.empty-title'),
+      draft: document.documentElement.dataset.zstDraft || '',
+      leftText: body.textContent,
+    };
+  });
+}
+
+// 패널 Shadow DOM 안의 요소를 누른다 (selector는 shadowRoot 기준)
+export async function clickPanel(page, selector) {
+  const ok = await page.evaluate((sel) => {
+    const el = document.getElementById('zst-root')?.shadowRoot?.querySelector(sel);
+    if (!el) return false;
+    el.click();
+    return true;
+  }, selector);
+  if (!ok) throw new Error(`패널에서 ${selector}를 찾지 못함`);
 }
 
 export async function shot(page, name) {

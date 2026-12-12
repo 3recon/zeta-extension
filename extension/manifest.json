@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "제타 스토리 타임라인",
-  "version": "0.4.0",
-  "description": "제타 대화 속 사물·장소·인물·사건을 감정 태그가 붙은 노드로 모으고, 필요할 때 대화에 다시 넣어 줍니다.",
+  "version": "0.5.0",
+  "description": "제타 대화 속 사건과 의미 있는 물품을 감정과 함께 기억해, 사건 노선도와 물품 도감으로 보여 줍니다.",
   "permissions": [
     "storage",
     "offscreen"
@@ -29,6 +29,7 @@
         "src/shared/selectors.js",
         "src/shared/protocol.js",
         "src/shared/emotions.js",
+        "src/demo/seed.js",
         "src/top/theme.js",
         "src/top/store.js",
         "src/top/room.js",
@@ -49,6 +50,7 @@
         "src/shared/protocol.js",
         "src/frame/messages.js",
         "src/frame/detector.js",
+        "src/frame/select.js",
         "src/frame/main.js"
       ],
       "run_at": "document_idle"
