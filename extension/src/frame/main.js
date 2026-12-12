@@ -27,6 +27,10 @@
       case MSG.RECALL_INSERT:
         sendResponse(ZST.marks ? ZST.marks.insert(msg.payload.text) : { ok: false, error: 'no-marks' });
         return false;
+      case MSG.SOURCE_GO:
+        if (!ZST.source) { sendResponse({ ok: false, reason: 'no-source' }); return false; }
+        ZST.source.go(msg.payload).then(sendResponse, () => sendResponse({ ok: false, reason: 'error' }));
+        return true;
       case MSG.PING:
         sendResponse({
           ok: true,
@@ -61,8 +65,10 @@
     ZST.marks.start({
       onHover: (id) => ZST.toTop(MSG.MEMORY_HOVER, { id }).catch(() => {}),
       onRecall: (id, ok) => ZST.toTop(MSG.RECALL_USED, { id, ok, from: 'tooltip' }).catch(() => {}),
+      onSource: ZST.source ? (id) => ZST.toTop(MSG.SOURCE_REQUEST, { id }).catch(() => {}) : null,
     });
   }
+  if (ZST.source) ZST.source.start(); // FR-10
 
   // FR-04: 고른 글을 바깥 패널의 확인 카드로 보낸다
   if (ZST.selectAdd) ZST.selectAdd.start((payload) => ZST.toTop(MSG.SELECTION_ADD, payload).catch(() => {}));

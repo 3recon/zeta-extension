@@ -47,8 +47,16 @@
     { role: 'ai', text: '사또가 마당에 나와 백성들을 내려다본다. 포졸들이 문을 지킨다.' },
   ];
 
+  // 긴 방(c0ff…, M7): 예전 대화 40개 + 기본 대화. 처음에는 최근 8개만 그리고, 맨 위로 스크롤하면 8개씩 더 불러온다(가상 스크롤·예전 페이지 흉내)
+  const paged = room.startsWith('c0ff');
+  const longSeed = () => Array.from({ length: 40 }, (_, i) => ({
+    role: i % 2 ? 'ai' : 'user',
+    text: i % 2 ? `옛 장면 ${i}: 뱃사공이 나루터에서 낡은 지도를 펼쳐 보이며 강 건너 마을 이야기를 한다.` : `옛 질문 ${i}: 강을 건너는 삯을 묻는다.`,
+    key: `message-MESSAGE-81000000${String(100 + i)}-old${i}`, done: true,
+  }));
+  let visible = paged ? 8 : Infinity;
   let history = JSON.parse(localStorage.getItem(LS) || 'null');
-  if (!history) history = seedFor(room).map((m) => ({ ...m, key: serverKey(), done: true }));
+  if (!history) history = (paged ? longSeed() : []).concat(seedFor(paged ? 'a7c7' : room).map((m) => ({ ...m, key: serverKey(), done: true })));
   history.forEach((m) => { if (/^message-MESSAGE-(\d+)/.test(m.key)) serial = Math.min(serial, +RegExp.$1); });
   const save = () => localStorage.setItem(LS, JSON.stringify(history.map((m) => ({ role: m.role, text: m.text, segs: m.segs, key: m.serverKey || m.key, done: true }))));
   // AI 답변 블록: [{ speaker(null=서술), text }]
@@ -101,7 +109,8 @@
   // React처럼 같은 키의 요소는 유지하고 내용만 바꾼다
   const render = () => {
     const rows = [{ key: 'first-guide', html: '<div class="guide">조선시대에서 자유롭게 살아보세요.</div>' }]
-      .concat(history.map((m) => ({ key: m.key, html: m.role === 'ai' ? aiHtml(m) : userHtml(m) })));
+      .filter(() => !paged || visible >= history.length)
+      .concat(history.slice(-Math.min(visible, history.length)).map((m) => ({ key: m.key, html: m.role === 'ai' ? aiHtml(m) : userHtml(m) })));
     const existing = new Map([...list.children].map((el) => [el.getAttribute('data-key'), el]));
     rows.forEach((r, i) => {
       let el = existing.get(r.key);
@@ -173,8 +182,19 @@
     render();
   };
 
+  const logEl = document.querySelector('.log');
+  let loading = false;
+  logEl.addEventListener('scroll', () => {
+    if (!paged || loading || visible >= history.length) return;
+    const top = logEl.scrollHeight - logEl.clientHeight;
+    if (Math.abs(logEl.scrollTop) >= top - 4) {
+      loading = true;
+      setTimeout(() => { visible += 8; render(); loading = false; }, 200);
+    }
+  });
+
   sendBtn.addEventListener('click', () => { const t = ta.value.trim(); ta.value = ''; send(t); });
-  window.__mock = { send, regenerate, prependOld, state: () => ({ room, busy, keys: history.map((m) => m.key) }) };
+  window.__mock = { send, regenerate, prependOld, state: () => ({ room, busy, visible, keys: history.map((m) => m.key) }) };
   setTimeout(render, 150); // 실제처럼 내용은 조금 늦게 그려진다
 })();
 </script>

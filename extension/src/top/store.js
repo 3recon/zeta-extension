@@ -400,6 +400,30 @@ ZST.store = (() => {
     return { ok: true, itemId: card.item && card.item.id, eventId: ev.id, view: view(room) };
   });
 
+  // ── 원문 (FR-10) ──────────────────────────────────────
+  // 기억이 처음 나온 실제 메시지. 시연용·퀘스트로 생긴 기록은 실제 메시지가 없다.
+  const realSource = (a) => !!a && !!(a.sourceId || a.sourceHash) && !/^(seed|quest)-/.test(a.sourceId || '');
+  const sourceTarget = (n) => {
+    const a = (n.appearances || []).find(realSource);
+    return a ? { id: a.sourceId, hash: a.sourceHash, quote: a.quote || n.quote || '' } : null;
+  };
+  async function sourceOf(roomId, nodeId) {
+    const room = await getRoom(roomId);
+    const n = room.nodes.find((x) => x.id === nodeId);
+    if (!n) return null;
+    const a = (n.appearances || []).find(realSource) || n.appearances[0];
+    const msg = realSource(a) && room.messages.find((m) => (a.sourceId && m.id === a.sourceId) || (a.sourceHash && m.hash === a.sourceHash));
+    return {
+      id: n.id, name: n.name, kind: n.kind,
+      target: sourceTarget(n),
+      turn: a ? a.turn : n.turn,
+      place: (a && a.place) || n.place || ZST.recall.placeOf(n, room.nodes.filter((x) => x.kind === 'event' && x.status === 'confirmed').sort((x, y) => x.turn - y.turn)),
+      quote: (a && a.quote) || n.quote || '',
+      text: msg ? msg.text : '',
+      seeded: !realSource(a),
+    };
+  }
+
   // ── 화면용 ────────────────────────────────────────────
   // 패널이 그릴 것: 후보(최근 제안 먼저, 같으면 강도 높은 것), 확정 사건(시간순), 확정 물품(처음 나온 순)
   const byTurn = (a, b) => a.turn - b.turn || String(a.createdAt).localeCompare(String(b.createdAt));
@@ -448,6 +472,7 @@ ZST.store = (() => {
 
   return {
     getRoom, addExchange, setExtraction, confirm, dismiss, noteRecall, addManual,
+    sourceOf, sourceTarget,
     acceptQuest, laterQuest, declineQuest, abandonQuest, starQuest, toggleCond, markQuestStart, finishQuest, seedDemo, roomView, aiCount, context, keyOf, EXPIRE_TURNS,
   };
 })();

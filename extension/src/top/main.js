@@ -155,6 +155,7 @@
       return true;
     }
     if (msg.type === MSG.MEMORY_HOVER) { panel.hover(msg.payload.id); return false; }
+    if (msg.type === MSG.SOURCE_REQUEST) { goSource(msg.payload.id); return false; }
     if (msg.type === MSG.RECALL_USED) {
       if (room.id && msg.payload.ok) store.noteRecall(room.id, msg.payload.id).catch(() => {});
       if (!msg.payload.ok) panel.toast('입력창을 찾지 못했어요. 채팅 화면을 한 번 눌러 주세요.', 'error');
@@ -237,6 +238,23 @@
     const out = await act(store.finishQuest)(id);
     if (out && out.ok) panel.reveal(out.itemId || out.eventId);
   });
+
+  // FR-10 원문 보기: 실제 메시지가 있으면 iframe에서 찾아 이동, 없거나 못 찾으면 저장된 원문 팝업
+  let sourceBusy = false;
+  async function goSource(nodeId) {
+    const roomId = room.id;
+    if (!roomId || sourceBusy) return;
+    const info = await store.sourceOf(roomId, nodeId);
+    if (!info) return;
+    if (!info.target) { panel.openSource(info); return; }
+    sourceBusy = true;
+    let r;
+    try { r = await ZST.toFrame(MSG.SOURCE_GO, info.target); } catch { r = null; } finally { sourceBusy = false; }
+    if (roomId !== room.id) return;
+    if (r && r.ok) panel.toast('원래 대화로 이동했어요. 아래 버튼으로 최신 대화로 돌아올 수 있어요.');
+    else panel.openSource({ ...info, reason: r && r.reason });
+  }
+  panel.on('onSource', goSource);
 
   room.onChange(async (id) => {
     panel.setRoom(id);

@@ -24,6 +24,7 @@ ZST.panel = (() => {
     lock: svg('<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>'),
     flag: svg('<path d="M4 22V4a1 1 0 0 1 1-1h11l-2 4 2 4H5"/>'),
     x: svg('<path d="M18 6L6 18M6 6l12 12"/>', 14),
+    source: svg('<path d="M7 8h10M7 12h6"/><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.4A8 8 0 1 1 21 12z"/>', 14),
     recall: svg('<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/>', 14),
     star: svg('<path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1L3.2 9.5l6.1-.9z"/>', 15),
     quest: svg('<path d="M4 22V4a1 1 0 0 1 1-1h11l-2 4 2 4H5"/>', 14),
@@ -72,6 +73,11 @@ ZST.panel = (() => {
     type: 'button', class: 'recall-btn', data: { act: 'recall' }, title: `${node.name} 회상 문장을 입력창에 넣어요`,
     onclick: (e) => { e.stopPropagation(); if (handlers.onRecall) handlers.onRecall(node.id, recallText(node)); },
   }, h('span', { class: 'ico-s', html: ICON.recall }), '회상 넣기');
+  // FR-10 원문 보기: 카드 아이콘(툴팁 '원문 보기')
+  const sourceBtn = (node) => h('button', {
+    type: 'button', class: 'src-btn', data: { act: 'source' }, title: '원문 보기', 'aria-label': `${node.name} 원문 보기`, html: ICON.source,
+    onclick: (e) => { e.stopPropagation(); if (handlers.onSource) handlers.onSource(node.id); },
+  });
   // 카드를 채팅 입력창으로 끌어다 놓으면 회상 문장이 들어간다(바깥 → iframe 드롭은 M0에서 확인)
   const draggableCard = (node) => ({
     draggable: 'true',
@@ -128,6 +134,7 @@ ZST.panel = (() => {
           <button type="button" class="link" data-role="options">설정</button>
         </footer>
       </aside>
+      <div class="overlay" data-role="srcpop" hidden role="dialog" aria-modal="true" aria-label="저장된 원문"></div>
       <div class="overlay" data-role="clear" hidden role="dialog" aria-modal="true" aria-label="퀘스트 클리어"></div>
     `;
     left = root.querySelector('[data-side="left"]');
@@ -243,7 +250,7 @@ ZST.panel = (() => {
           h('span', { class: 'turn' }, turns),
           cur ? h('span', { class: 'here' }, '지금 위치') : null),
         h('div', { class: 'ev', vars: { '--emo': emoColor(ev.emotion.emotion) }, title: '채팅 입력창으로 끌어다 놓으면 회상 문장이 들어가요', ...draggableCard(ev) },
-          h('div', { class: 'ev-head' }, h('div', { class: 'ev-name' }, ev.name), recallBtn(ev)),
+          h('div', { class: 'ev-head' }, h('div', { class: 'ev-name' }, ev.name), h('span', { class: 'card-acts' }, sourceBtn(ev), recallBtn(ev))),
           h('div', { class: 'ev-text' }, ev.summary),
           h('div', { class: 'meta' },
             emoChip(ev.emotion),
@@ -273,7 +280,7 @@ ZST.panel = (() => {
       return h('article', { class: `mem${it.complete ? ' complete' : ''}`, data: { nodeId: it.id, kind: 'item' }, title: '채팅 입력창으로 끌어다 놓으면 회상 문장이 들어가요', ...draggableCard(it) },
         h('div', { class: 'mem-top' },
           h('div', { class: 'ico', html: itemIcon(it.name) }),
-          h('div', { class: 'mem-text' }, h('div', { class: 'nm-row' }, h('div', { class: 'nm' }, it.name), recallBtn(it)), h('div', { class: 'ctx' }, it.summary))),
+          h('div', { class: 'mem-text' }, h('div', { class: 'nm-row' }, h('div', { class: 'nm' }, it.name), h('span', { class: 'card-acts' }, sourceBtn(it), recallBtn(it))), h('div', { class: 'ctx' }, it.summary))),
         it.quote ? h('div', { class: 'quote' }, stripQuotes(it.quote)) : null,
         h('div', { class: 'flow', data: { role: 'journey' } },
           it.appearances.length > MAX_JOURNEY ? h('span', { class: 'arrow' }, '…') : null,
@@ -403,6 +410,36 @@ ZST.panel = (() => {
     state.recallStyle = ZST.recall.STYLES.includes(style) ? style : 'mix';
   };
 
+
+  // FR-10: 원래 대화를 찾지 못했을 때 저장된 원문 팝업. info: store.sourceOf + reason
+  const openSource = (info) => {
+    if (!root || !info) return;
+    const box = $('[data-role="srcpop"]');
+    const close = () => { box.hidden = true; box.replaceChildren(); };
+    const why = info.seeded
+      ? '시연용 이야기에서 온 기억이라 원래 대화가 없어요. 저장된 글을 보여 드려요.'
+      : info.reason === 'cancelled' ? '찾기를 멈췄어요. 저장된 글을 보여 드려요.'
+        : '원래 대화를 찾지 못해 저장된 글을 보여 드려요.';
+    const q = stripQuotes(info.quote || '');
+    let body;
+    if (info.text && q && info.text.includes(q)) {
+      const i = info.text.indexOf(q);
+      body = h('p', { class: 'src-text' }, info.text.slice(0, i), h('mark', null, q), info.text.slice(i + q.length));
+    } else {
+      body = h('p', { class: 'src-text' }, q ? h('mark', null, q) : '', info.text && info.text !== q ? [h('br'), h('br'), info.text] : null);
+    }
+    box.replaceChildren(h('div', { class: 'srcpop', data: { nodeId: info.id } },
+      h('div', { class: 'src-head' }, h('span', { class: 'badge' }, '저장된 원문'),
+        h('button', { type: 'button', class: 'x', 'aria-label': '닫기', html: ICON.x, data: { act: 'src-close' }, onclick: close })),
+      h('div', { class: 'src-name' }, info.name),
+      h('div', { class: 'src-meta' }, [`${info.turn}턴`, info.place].filter(Boolean).join(' · ')),
+      body,
+      h('div', { class: 'src-why' }, why),
+      h('button', { type: 'button', class: 'btn primary wide', data: { act: 'src-ok' }, onclick: close }, '닫기')));
+    box.hidden = false;
+    box.onclick = (e) => { if (e.target === box) close(); };
+    box.querySelector('[data-act="src-ok"]').focus({ preventScroll: true });
+  };
 
   // ── 오른쪽: 퀘스트 (FR-25 제안, FR-26 진행, FR-27 고정) ──
   const call = (name, ...args) => (e) => { if (e) e.stopPropagation(); if (handlers[name]) handlers[name](...args); };
@@ -683,7 +720,7 @@ ZST.panel = (() => {
   };
 
   return {
-    mount, layout, setStatus, setRoom, setSaved, setDemo, render, reveal, pulse, hover, toast, setRecallStyle, recallText, questText, setExtractState,
+    mount, layout, setStatus, setRoom, setSaved, setDemo, render, reveal, pulse, hover, toast, setRecallStyle, recallText, questText, openSource, setExtractState,
     openDraft, fillDraft, closeDraft, on, onOpenOptions,
   };
 })();

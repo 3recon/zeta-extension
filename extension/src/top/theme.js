@@ -302,6 +302,27 @@ ZST.theme = (() => {
     @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
     @keyframes rise { from { transform: translateY(16px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }
 
+    /* 원문 보기 (FR-10) */
+    .card-acts { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+    .src-btn {
+      all: unset; cursor: pointer; width: 22px; height: 22px; border-radius: ${t.radiusPill}; display: inline-grid; place-items: center;
+      color: ${t.text3}; opacity: .55; transition: opacity .15s ${t.ease}, background .15s ${t.ease};
+    }
+    .ev:hover .src-btn, .mem:hover .src-btn, .src-btn:focus-visible { opacity: 1; }
+    .src-btn:hover { background: ${t.elevated}; color: ${t.text}; }
+    .src-btn:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 1px; }
+    .srcpop {
+      width: min(400px, calc(100vw - 32px)); max-height: calc(100vh - 64px); overflow-y: auto; background: ${t.surface};
+      border: 1px solid ${t.line}; border-radius: ${t.radiusLg}; padding: 20px; color: ${t.text}; font: 400 14px/1.6 ${t.font}; animation: rise .3s ${t.ease};
+    }
+    .src-head { display: flex; align-items: center; justify-content: space-between; }
+    .srcpop .badge { display: inline-flex; height: 24px; padding: 0 10px; border-radius: ${t.radiusPill}; align-items: center; background: ${t.accentSoft}; color: ${t.accentText}; font-size: 12px; font-weight: 600; }
+    .src-name { margin-top: 10px; font-size: 16px; font-weight: 600; }
+    .src-meta { font-size: 12px; color: ${t.text3}; }
+    .src-text { margin: 12px 0; padding: 12px; border-radius: ${t.radiusMd}; background: ${t.bg}; font-size: 13px; color: ${t.text2}; white-space: pre-wrap; word-break: keep-all; }
+    .src-text mark { background: rgba(124, 103, 255, .3); color: ${t.text}; border-radius: 3px; padding: 0 2px; }
+    .src-why { font-size: 12px; color: ${t.text3}; margin-bottom: 14px; word-break: keep-all; }
+
     .flash { animation: flash ${1.6}s ${t.ease}; }
     @keyframes flash {
       0%, 60% { box-shadow: 0 0 0 2px ${t.accent}; }

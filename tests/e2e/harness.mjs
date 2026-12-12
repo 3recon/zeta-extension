@@ -15,6 +15,7 @@ const FIX = path.join(here, 'fixtures');
 export const ROOMS = {
   A: 'a7c7e89c-6b5c-4329-9d86-8953622d70e4',
   B: '11111111-2222-4333-8444-555555555555',
+  L: 'c0ffee00-1111-4222-8333-444444444444', // 긴 방: 예전 대화를 위로 스크롤해 불러온다 (M7)
 };
 export const URLS = {
   list: 'https://zeta-ai.io/ko/rooms',

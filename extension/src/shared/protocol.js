@@ -14,6 +14,8 @@ ZST.MSG = Object.freeze({
   MEMORY_HOVER: 'memory/hover', // iframe → 바깥: 밑줄에 커서가 올라감 → 패널 카드 강조 (US-04)
   RECALL_INSERT: 'recall/insert', // 바깥 → iframe: 회상 문장을 입력창 커서 위치에 넣기 (FR-06)
   RECALL_USED: 'recall/used', // iframe → 바깥: 툴팁에서 회상 넣기를 함 (FR-19 사용 기록)
+  SOURCE_GO: 'source/go', // 바깥 → iframe: 원문 메시지로 이동 (FR-10)
+  SOURCE_REQUEST: 'source/request', // iframe → 바깥: 툴팁의 '원문 보기' (바깥이 SOURCE_GO로 다시 보낸다)
   SETTINGS_MODE: 'settings/mode', // 바깥 → SW: 추출 방식·회상 문장 방식만 묻기 (API 키는 콘텐츠 스크립트로 넘기지 않는다)
   OPEN_OPTIONS: 'options/open', // 바깥 → SW: 옵션 화면 열기
 });
