@@ -270,6 +270,20 @@ ZST.store = (() => {
 
   const addExchange = (roomId, payload) => serial(() => applyExchange(roomId, payload));
 
+  // LLM 퀘스트 발행 (FR-25, D92): 재료로 쓴 대기열 사건은 그 자리에서 기록한다(퀘스트가 그 사건이 이야기에 이어진다는 근거).
+  // 재료 규칙(서로 다른 턴 2~3개, 하나 이상 진행 중)은 ZST.quests.offer가 검사한다.
+  const offerQuest = (room, o, source, turn, recorded) => {
+    const keys = new Set((o.materials || []).map((x) => ZST.memKey(x)));
+    const queued = room.nodes.filter((n) => isEvent(n) && n.status === 'suggested' && [n.name, ...(n.aliases || [])].some((x) => keys.has(ZST.memKey(x))));
+    queued.forEach((n) => { n.status = 'confirmed'; }); // 잠시 기록된 것으로 보고 규칙을 검사한다
+    const q = ZST.quests.offer(room, o, source);
+    queued.forEach((n) => {
+      n.status = 'suggested';
+      if (q && q.materials.includes(n.id)) recorded.push(record(n, turn, 'promoted').id);
+    });
+    return q;
+  };
+
   // 추출 결과 반영 (FR-02·FR-14·FR-08). 그 사이 답변이 다시 생성됐으면(해시가 다르면) 버린다.
   async function applyExtraction(roomId, { aiId, hash }, result) {
     const room = await getRoom(roomId);
@@ -309,7 +323,7 @@ ZST.store = (() => {
       cleared = ZST.quests.judge(room, { text: judgeText(msg), turn: msg.turn, progress: ZST.isLlmSource(result.source) ? qs.progress || [] : null });
       if (cleared.length) usage('quest_cleared', cleared.length);
       if (ZST.isLlmSource(result.source)) {
-        offered = opts.quests ? (qs.offers || []).map((o) => ZST.quests.offer(room, o, result.source)).find(Boolean) || null : null;
+        if (opts.quests) for (const o of qs.offers || []) { offered = offerQuest(room, o, result.source, msg.turn, recorded); if (offered) break; }
         if (offered) usage('quest_offered');
       } else {
         offered = demoOffer(room);

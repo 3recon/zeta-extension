@@ -115,7 +115,7 @@ export default [
       const content = calls[1].body.messages[0].content;
       assert(/# 이미 있는 기억\n/.test(content) && /- \[기록됨\] "장부 감추기" \(1턴, 진행 중, 주막, 별칭: 장부 숨기기\): 주모가 장부를 감췄다/.test(content), '두 번째 요청에 기록된 사건이 없음', content);
       assert(/- \[대기\] "부엌 소동" \(1턴/.test(content), '두 번째 요청에 대기 사건이 없음', content);
-      assert(/같은 name으로 다시 넣는다/.test(calls[1].body.system) && /\[대기\] 사건과 이번 답변에서 새로 고른 사건은 재료로 쓰지 않는다/.test(calls[1].body.system), '같은 이름으로 돌려 달라는 지시·재료 규칙 없음');
+      assert(/같은 name으로 다시 넣는다/.test(calls[1].body.system) && /처음 나온 턴이 서로 달라야 하므로 하나 이상은 이전 턴의 사건/.test(calls[1].body.system), '같은 이름으로 돌려 달라는 지시·재료 규칙 없음');
       const evs = r.nodes.filter((x) => x.name === '장부 감추기');
       assert(evs.length === 1 && evs[0].appearances.length === 2 && evs[0].summary === '주모가 숨긴 장부가 드러났다' && r.nodes.length === 2, '별칭으로 합치지 못함', r.nodes);
       return `요청 ${calls.length}회 · 장부 감추기 등장 ${evs[0].appearances.length}회`;

@@ -385,7 +385,7 @@ export default [
     },
   },
   {
-    id: 'M6-12', ref: 'FR-25·D88', name: '발행 규칙: 사건 1개만, 같은 턴의 사건끼리, 모두 해결된 사건, 대기·없는 사건으로 만든 퀘스트는 버린다',
+    id: 'M6-12', ref: 'FR-25·D88', name: '발행 규칙: 사건 1개만, 같은 턴의 사건끼리(대기 사건 포함), 모두 해결된 사건으로 만든 퀘스트는 버린다',
     async run({ page, ctx }) {
       await setSettings(ctx, CLAUDE);
       const ev = (name, o = {}) => ({ name, aliases: [], summary: name, place: '주막', people: [], state: 'open', links: [], quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '주모', emotion: 'fear', intensity: 2, reinject: name, importance: 3, ...o });
@@ -397,7 +397,7 @@ export default [
         if (n === 1) return claudeReply({ ...base, nodes: [ev('사건 가'), ev('사건 나'), ev('작은 일', { importance: 1 })] });
         if (n === 2) return claudeReply({ ...base, nodes: [ev('사건 다', { state: 'resolved' })], quest_offers: [offer('하나만', ['사건 가'])] });
         if (n === 3) return claudeReply({ ...base, quest_offers: [offer('같은 턴', ['사건 가', '사건 나'])] });
-        if (n === 4) return claudeReply({ ...base, quest_offers: [offer('대기 재료', ['사건 가', '작은 일'])] });
+        if (n === 4) return claudeReply({ ...base, quest_offers: [offer('같은 턴 대기', ['사건 가', '작은 일'])] });
         if (n === 5) return claudeReply({ ...base, nodes: [ev('사건 라', { state: 'resolved' })] });
         if (n === 6) return claudeReply({ ...base, quest_offers: [offer('모두 해결', ['사건 다', '사건 라'])] });
         return claudeReply({ ...base, quest_offers: [offer('서로 다른 턴', ['사건 가', '사건 다'])] });
@@ -410,7 +410,7 @@ export default [
       const q = await waitQuest(page, (x) => x.cards.length === 1, '규칙에 맞는 발행');
       room = await readRoom(ctx, ROOMS.A);
       assert(room.quests.length === 1 && q.cards[0].title === '서로 다른 턴' && q.cards[0].chips.join() === '사건 가 · 1턴,사건 다 · 2턴', '규칙에 맞는 퀘스트가 발행되지 않음', q.cards);
-      return '하나만·같은 턴·대기 재료·모두 해결 → 버림 / 1턴+2턴 → 발행';
+      return '하나만·같은 턴·같은 턴 대기·모두 해결 → 버림 / 1턴+2턴 → 발행';
     },
   },
   {
@@ -450,6 +450,34 @@ export default [
       assert(u['zst:usage'].counts.auto_recorded >= 2 && u['zst:usage'].counts.quest_cleared === 1, '사용 기록 이상', u['zst:usage'].counts);
       await shot(page, 'M6-13-demo-flow-after');
       return m.stations.map((x) => `${x.turn} ${x.name}(${x.state})`).join(' → ');
+    },
+  },
+  {
+    id: 'M6-14', ref: 'FR-25·D92', name: '쉬운 발행: 지난 턴의 대기 사건 + 이번 답변의 새 사건으로 퀘스트가 발행되고, 재료가 된 대기 사건은 타임라인에 기록된다',
+    async run({ page, ctx }) {
+      await setSettings(ctx, CLAUDE);
+      const ev = (name, o = {}) => ({ name, aliases: [], summary: name, place: '주막', people: [], state: 'open', links: [], quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '주모', emotion: 'fear', intensity: 2, reinject: name, importance: 3, ...o });
+      let n = 0;
+      apiMock.handler = () => {
+        n++;
+        const base = { emotions: [{ speaker: '서술', emotion: 'fear', intensity: 2 }], nodes: [], quest_progress: [], quest_offers: [] };
+        if (n === 1) return claudeReply({ ...base, nodes: [ev('수상한 소문', { importance: 1 })] });
+        return claudeReply({ ...base, nodes: [ev('주막 화재')], quest_offers: [{ title: '불을 낸 자를 찾아라', desc: '소문과 화재가 이어져요.', conds: ['범인을 찾는다', '이유를 듣는다'], materials: ['수상한 소문', '주막 화재'], start: '소문을 낸 사람을 찾아 나선다' }] });
+      };
+      await open(page);
+      await say(page, ctx, '!주막에 수상한 소문이 돈다.');
+      let m = await memoryState(page);
+      assert(!m.stations.length, '중요도 1 사건이 바로 기록됨', m.stations);
+      await say(page, ctx, '!주막에 불이 났다.');
+      const q = await waitQuest(page, (x) => x.cards.length === 1, '발행');
+      assert(q.cards[0].title === '불을 낸 자를 찾아라' && q.cards[0].chips.join() === '수상한 소문 · 1턴,주막 화재 · 2턴', '발행 이상', q.cards[0]);
+      m = await memoryState(page);
+      assert(m.stations.map((x) => x.name).join() === '수상한 소문,주막 화재', '재료가 된 대기 사건이 기록되지 않음', m.stations);
+      const room = await readRoom(ctx, ROOMS.A);
+      assert(room.nodes.find((x) => x.name === '수상한 소문').recordedBy === 'promoted', '기록 방식 이상');
+      const sys = apiMock.calls.filter((c) => c.path === '/v1/messages' && c.method === 'POST')[0].body.system;
+      assert(/\[대기\] 사건과 이번 답변에서 고른 사건을 모두 쓸 수 있다/.test(sys) && /아끼지 말고/.test(sys) && !/대부분의 답변에서는 빈 배열/.test(sys), '발행 지시문이 완화되지 않음');
+      return m.stations.map((x) => `${x.turn} ${x.name}`).join(' + ');
     },
   },
 ];
