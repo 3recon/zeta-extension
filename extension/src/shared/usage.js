@@ -20,6 +20,7 @@ ZST.usage = (() => {
     quest_declined: '퀘스트 거절',
     quest_abandoned: '퀘스트 포기',
     quest_cleared: '퀘스트 클리어',
+    quest_reopened: '클리어 되돌리기',
     source_found: '원문 이동 · 찾음',
     source_popup: '원문 이동 · 저장된 원문',
   });

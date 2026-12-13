@@ -117,7 +117,7 @@ export default [
         if (n === 1) return geminiReply(base);
         if (n === 2) return geminiReply({ ...base, quest_offers: [{ title: '장부의 비밀', desc: '장부의 외상이 누구 것인지 밝혀요.', conds: ['장부를 사또에게 보인다', '김 진사가 자백한다'], materials: ['장부'], start: '장부를 들고 관아로 간다' }] });
         qid = (call.body.contents[0].parts[0].text.match(/id: (q-[0-9a-z]+)/) || [])[1] || qid;
-        return geminiReply({ ...base, quest_progress: [{ quest_id: qid, done: n === 3 ? [1] : [2] }] });
+        return geminiReply({ ...base, quest_progress: [{ quest_id: qid, checks: [n === 3 ? { cond: 1, quote: '사또에게 장부를 보인다.' } : { cond: 2, quote: '김 진사가 자백한다.' }] }] });
       };
       await open(page);
       await say(page, ctx, '장부를 본다');

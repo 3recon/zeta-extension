@@ -42,8 +42,15 @@ ZST.extractCore = (() => {
     };
   }
 
-  // FR-25·FR-26: 퀘스트 제안(최대 1개, 조건 2~4개)과 진행 판정(조건 번호 1부터 → 0부터)
-  function normQuests(raw) {
+  // 근거 문장이 답변 원문에 실제로 있는가(따옴표·공백 차이는 무시). 원문에 없는 근거로는 조건을 체크하지 않는다(D83).
+  const squash = (s) => ZST.norm(s).replace(/["'“”‘’「」『』]/g, '').replace(/\s+/g, '');
+  const grounded = (quote, text) => {
+    const q = squash(quote);
+    return q.length >= 4 && squash(text).includes(q);
+  };
+
+  // FR-25·FR-26: 퀘스트 제안(최대 1개, 조건 2~4개)과 진행 판정(조건 번호 1부터 → 0부터, 근거 문장 확인)
+  function normQuests(raw, text) {
     const offers = (Array.isArray(raw.quest_offers) ? raw.quest_offers : []).map((o) => o && ({
       title: str(o.title, 40),
       desc: str(o.desc, 160),
@@ -51,10 +58,18 @@ ZST.extractCore = (() => {
       materials: strs(o.materials, 40, 3),
       start: str(o.start, 120),
     })).filter((o) => o && o.title && o.conds.length >= 2 && o.materials.length).slice(0, 1);
-    const progress = (Array.isArray(raw.quest_progress) ? raw.quest_progress : []).map((p) => p && ({
-      questId: str(p.quest_id, 40),
-      done: (Array.isArray(p.done) ? p.done : []).map((n) => Number(n) - 1).filter((n) => Number.isInteger(n) && n >= 0 && n < 4),
-    })).filter((p) => p && p.questId && p.done.length);
+    const progress = (Array.isArray(raw.quest_progress) ? raw.quest_progress : []).map((p) => {
+      if (!p) return null;
+      const evidence = {};
+      (Array.isArray(p.checks) ? p.checks : []).forEach((c) => {
+        const i = Number(c && c.cond) - 1;
+        if (!Number.isInteger(i) || i < 0 || i >= 4 || i in evidence) return;
+        if (!grounded(c.quote, text)) return;
+        evidence[i] = str(c.quote, 160);
+      });
+      const done = Object.keys(evidence).map(Number);
+      return { questId: str(p.quest_id, 40), done, evidence };
+    }).filter((p) => p && p.questId && p.done.length);
     return { offers, progress };
   }
 
@@ -74,7 +89,7 @@ ZST.extractCore = (() => {
     });
     // 강도 높은 장면 먼저, 같으면 나온 순서
     nodes.sort((a, b) => b.emotion.intensity - a.emotion.intensity || a.order - b.order);
-    return { emotions, nodes: nodes.slice(0, MAX_NODES).map(({ order, ...n }) => n), quests: normQuests(raw) };
+    return { emotions, nodes: nodes.slice(0, MAX_NODES).map(({ order, ...n }) => n), quests: normQuests(raw, text) };
   }
 
   // Claude 또는 Gemini(D82). 데모면 null. 둘 다 같은 지시문·JSON 형식이라 결과 검사는 하나로 한다.

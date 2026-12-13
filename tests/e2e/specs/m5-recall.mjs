@@ -58,6 +58,8 @@ async function hoverMark(page, m) {
 }
 
 const inputValue = (page) => chatFrame(page).evaluate(() => document.querySelector('textarea[name="message"]').value);
+// 입력창에 글이 들어올 때까지(회상·퀘스트 문장은 서비스 워커를 거쳐 비동기로 들어간다)
+const waitInput = async (page) => (await waitFor(async () => { const v = await inputValue(page); return { ok: !!v, value: v }; }, { label: '입력창에 글 들어옴' })).value;
 
 export default [
   {
@@ -124,7 +126,7 @@ export default [
       await hoverMark(page, m[0]);
       await waitFor(async () => ({ ok: !!(await tipState(page))?.on }), { label: '툴팁' });
       await f.evaluate(() => document.getElementById('zst-tip').shadowRoot.querySelector('[data-act="recall"]').click());
-      const v = await inputValue(page);
+      const v = await waitInput(page);
       assert(v.startsWith("(회상: 1턴, 주막) '이, 이건 아무것도 아니에요' — 주모가 두려워하며 감추던 장부."), '혼합 회상 문장 이상', v);
       assert((await f.evaluate(() => window.__inputs)) >= 1, 'input 이벤트가 나지 않음(React가 값을 모름)');
       assert(await f.evaluate(() => document.activeElement === document.querySelector('textarea[name="message"]')), '입력창에 커서가 없음');
@@ -144,7 +146,8 @@ export default [
       await f.fill('textarea[name="message"]', '장부를 꺼내며 묻는다');
       await f.evaluate(() => { const ta = document.querySelector('textarea[name="message"]'); ta.focus(); ta.setSelectionRange(7, 7); ta.blur(); });
       await clickPanel(page, '.stop[data-node-id] .recall-btn'); // 첫 역: 장부 감추기
-      const v = await inputValue(page);
+      // 회상 문장은 서비스 워커를 거쳐 비동기로 들어간다
+      const v = (await waitFor(async () => { const x = await inputValue(page); return { ok: x !== '장부를 꺼내며 묻는다', value: x }; }, { label: '회상 문장 들어옴' })).value;
       assert(v.startsWith("장부를 꺼내며 (회상: 1턴, 주막 · 주모의 두려움) '이, 이건 아무것도 아니에요' — 주모가 장부를 황급히 치마폭에 감췄던 일. "), '커서 위치·띄어쓰기 이상', v);
       assert(v.endsWith(' 묻는다'), '뒷부분이 사라짐', v);
       const toast = await page.evaluate(() => {
@@ -166,7 +169,8 @@ export default [
       const recallOf = async (sel) => {
         await f.fill('textarea[name="message"]', '');
         await clickPanel(page, sel);
-        return inputValue(page);
+        // 회상 문장은 서비스 워커를 거쳐 비동기로 들어간다: 값이 들어올 때까지 기다린다
+        return (await waitFor(async () => { const v = await inputValue(page); return { ok: !!v, value: v }; }, { label: '회상 문장 들어옴' })).value;
       };
       const item = '.mem[data-node-id] .recall-btn'; // 첫 물품: 장부
       const narr = await recallOf('.stop:nth-child(4) .recall-btn'); // 18턴 사라진 여인(서술)

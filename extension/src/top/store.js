@@ -393,6 +393,23 @@ ZST.store = (() => {
   const abandonQuest = questAct('abandon');
   const starQuest = questAct('star');
   const toggleCond = questAct('toggle');
+
+  // 클리어 되돌리기(D83): onCleared가 재료 물품에 더한 '해결' 등장 기록도 지운다
+  const reopenQuest = (roomId, id) => serial(async () => {
+    const room = await getRoom(roomId);
+    const r = ZST.quests.reopen(room, id);
+    if (r.ok) {
+      const q = room.quests.find((x) => x.id === id);
+      room.nodes.filter((n) => q.materials.includes(n.id) && n.kind === 'item').forEach((n) => {
+        const before = n.appearances.length;
+        n.appearances = n.appearances.filter((a) => a.sourceId !== `quest-${id}`);
+        if (n.appearances.length !== before) refresh(n);
+      });
+      usage('quest_reopened');
+      await save(room);
+    }
+    return { ...r, view: view(room) };
+  });
   const markQuestStart = questAct('markStart');
 
   // 클리어 카드를 닫으면: 재료 물품에 '이야기 완성', 노선도에 해결 사건 역을 더한다
@@ -571,6 +588,6 @@ ZST.store = (() => {
   return {
     getRoom, addExchange, setExtraction, confirm, dismiss, noteRecall, addManual,
     sourceOf, sourceTarget, editNode, deleteNode, setRoomSetting, visit, settingsOf,
-    acceptQuest, laterQuest, declineQuest, abandonQuest, starQuest, toggleCond, markQuestStart, finishQuest, seedDemo, roomView, aiCount, context, keyOf, EXPIRE_TURNS,
+    acceptQuest, laterQuest, declineQuest, abandonQuest, starQuest, toggleCond, reopenQuest, markQuestStart, finishQuest, seedDemo, roomView, aiCount, context, keyOf, EXPIRE_TURNS,
   };
 })();

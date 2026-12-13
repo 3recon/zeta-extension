@@ -644,6 +644,8 @@ ZST.panel = (() => {
     if (clearShown === c.id) return;
     clearShown = c.id;
     const close = () => { box.hidden = true; if (handlers.onClearClose) handlers.onClearClose(c.id, c.item && c.item.id); };
+    // D83: 이야기가 아직 이어진다면 퀘스트를 진행 중으로 되돌린다
+    const undo = () => { box.hidden = true; clearShown = null; if (handlers.onClearUndo) handlers.onClearUndo(c.id); };
     const grad = c.steps.map((x) => emoColor(x.emotion)).join(', ');
     box.replaceChildren(h('div', { class: 'clear', data: { questId: c.id } },
       h('span', { class: 'badge' }, '퀘스트 클리어'),
@@ -656,7 +658,11 @@ ZST.panel = (() => {
           h('span', null, x.place ? [x.place, h('br'), x.line] : x.line)))),
       c.item ? h('div', { class: 'reward' }, h('div', { class: 'ico', html: itemIcon(c.item.name) }),
         h('div', null, h('b', null, `물품 도감 · ${c.item.name}`), h('br'), `감정 여정 ${c.steps.length}단계가 이어져 이야기가 완성됐어요.`)) : null,
-      h('button', { type: 'button', class: 'btn primary wide', data: { act: 'clear-close' }, onclick: close }, c.item ? '도감에서 보기' : '노선도에서 보기')));
+      (c.proof || []).length ? h('ul', { class: 'proof', data: { role: 'clear-proof' } }, c.proof.map((p) => h('li', null,
+        h('b', null, `✓ ${p.text}`),
+        p.evidence ? h('span', null, `“${p.evidence}”`) : p.manual ? h('span', null, '직접 체크했어요') : null))) : null,
+      h('button', { type: 'button', class: 'btn primary wide', data: { act: 'clear-close' }, onclick: close }, c.item ? '도감에서 보기' : '노선도에서 보기'),
+      h('button', { type: 'button', class: 'btn ghost wide undo', data: { act: 'clear-undo' }, onclick: undo }, '아직 안 끝났어요')));
     box.hidden = false;
     box.querySelector('[data-act="clear-close"]').focus({ preventScroll: true });
   }

@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · 퀘스트 판정 근거 확인 (2026-12-13 12:00)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff; --danger:#f04438;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.warn { background:rgba(240,68,56,.15); color:#fda29b; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>퀘스트가 너무 일찍 클리어되는 문제 — 근거 문장 확인, 엄격한 판정, 되돌리기</h1>
+  <p class="meta">2026-12-13 12:00 · 이전 기록: 202612131110(Gemini지원) · 기준: requirement-v3.md · 브랜치: v3-finish</p>
+
+  <h2>문제</h2>
+  <div class="card"><h3>사용자 제보</h3>
+    <p>실제 제타 대화에서 "도망치는 범인을 제압하라" 퀘스트가 클리어됐다. 그런데 그 답변은 테이저건 효과가 풀려 가고 범인이 다시 일어나려 하는 장면이었다. 진행 판정을 모델의 판단에만 맡겨서, 잠깐의 우위("쓰러졌다")를 결말("제압했다")로 체크한 것으로 본다. 판정이 잘못돼도 사용자가 되돌릴 길이 없었다.</p></div>
+
+  <h2>판단</h2>
+  <div class="card"><h3>D83. 조건 체크에 근거 문장을 요구하고, 원문에 있는지 코드로 확인한다 <span class="chip primary">FR-26</span></h3>
+    <p>진행 판정 형식을 <code>done: [번호]</code>에서 <code>checks: [{ cond, quote }]</code>로 바꿨다. quote는 답변 원문 문장을 그대로 복사해야 하고, 확장이 원문에 실제로 있는지 확인한다(따옴표·띄어쓰기 차이는 무시, 4자 이상). 근거가 없거나 원문에 없으면 그 조건은 체크하지 않는다. 옛 형식(번호만)은 받지 않는다.</p>
+    <p class="why">모델이 근거를 대야 하면 느슨한 판정이 줄고, 지어낸 근거는 코드에서 걸러진다. 모델 없이 동작하는 검사라 비용이 들지 않는다. Claude·Gemini 모두 같은 형식이다.</p></div>
+
+  <div class="card"><h3>지시문에 엄격한 판정 규칙을 더한다 <span class="chip">FR-26</span></h3>
+    <p>결과가 굳었을 때만 체크한다. 시도, 계획, 예고, 잠깐의 우위, 곧 뒤집힐 수 있는 상태는 체크하지 않는다. 예로 "쓰러뜨렸지만 다시 일어나려 한다 → 제압 아님"을 넣었다. 답변 마지막 장면이 조건과 반대로 흘러가면 체크하지 않는다. 퀘스트를 끝내는 마지막 조건은 특히 엄격하게, 애매하면 체크하지 않는다.</p></div>
+
+  <div class="card"><h3>클리어 카드에 근거를 보여 주고 "아직 안 끝났어요"로 되돌린다 <span class="chip">FR-28 · US-14</span></h3>
+    <p>클리어 카드에 이번에 체크된 조건과 근거 문장을 보여 준다. "아직 안 끝났어요"를 누르면 퀘스트가 진행 중으로 돌아간다. 그 턴에 자동으로 체크된 조건을 풀고, 재료 사건을 '퀘스트 중'으로 되돌리고, 재료 물품에 더한 해결 등장 기록을 지운다. 클리어 카드를 닫기 전에만 된다. 사용 기록에 '클리어 되돌리기'를 센다.</p>
+    <p class="why">판정은 언제든 틀릴 수 있으니, 사용자가 마지막에 확인하고 고칠 수 있어야 한다. 되돌린 횟수는 판정 품질을 재는 지표가 된다(FR-19).</p></div>
+
+  <div class="card"><h3>검증</h3>
+    <p>E2E M6-10(근거가 없거나 원문에 없으면 체크하지 않음), M6-11(클리어 카드의 근거 표시와 되돌리기)을 더하고, M6-07·M9-02를 새 형식으로 고쳤다. 근거 확인을 일부러 끄면 M6-10이 실패하는 것을 확인했다. 회귀 중 드러난 M5-03·M5-04·M5-05·M6-06의 타이밍 문제(회상 문장이 비동기로 들어가기 전에 읽음)는 테스트가 값이 들어올 때까지 기다리게 고쳤다. 전체 78건이 통과했다. 실제 모델로 판정이 얼마나 엄격해졌는지는 아직 확인하지 않았다.</p></div>
+</main>
+</body>
+</html>

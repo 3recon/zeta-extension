@@ -136,16 +136,18 @@ ZST.quests = (() => {
     const cleared = [];
     room.quests.filter((q) => q.status === 'active' && (q.acceptedTurn == null || turn > q.acceptedTurn || progress)).forEach((q) => {
       let hits = [];
+      let evidence = {};
       if (progress) {
         const p = progress.find((x) => x.questId === q.id);
         hits = p ? p.done : [];
+        evidence = (p && p.evidence) || {};
       } else if (q.demoId) {
         const d = DEMO.find((x) => x.demoId === q.demoId);
         hits = d ? d.conds.map((c, i) => (condMet(c, text) ? i : -1)).filter((i) => i >= 0) : [];
       }
       hits.forEach((i) => {
         const c = q.conds[i];
-        if (c && !c.done && !c.manual) { c.done = true; c.doneTurn = turn; }
+        if (c && !c.done && !c.manual) { c.done = true; c.doneTurn = turn; c.evidence = evidence[i] || null; }
       });
       if (allDone(q)) { clear(room, q); cleared.push(q.id); }
     });
@@ -212,6 +214,28 @@ ZST.quests = (() => {
     return { ok: true, cleared };
   }
 
+  // 클리어 되돌리기(D83): 아직 이야기가 끝나지 않았다면 진행 중으로 돌린다. 클리어 카드를 닫기 전에만 된다.
+  // 클리어된 턴에 자동으로 체크된 조건을 푼다(그런 조건이 없으면 그 턴에 체크된 조건을 모두 푼다).
+  function reopen(room, id) {
+    const q = find(room, id);
+    if (!q || q.status !== 'cleared' || q.finished) return { ok: false };
+    const atClear = q.conds.filter((c) => c.done && c.doneTurn === q.clearedTurn);
+    const auto = atClear.filter((c) => !c.manual);
+    (auto.length ? auto : atClear.length ? atClear : q.conds.filter((c) => c.done).slice(-1)).forEach((c) => {
+      c.done = false; c.doneTurn = null; c.evidence = null; c.manual = false;
+    });
+    const turn = q.clearedTurn;
+    q.status = 'active';
+    q.clearedTurn = null;
+    q.clearedAt = null;
+    q.reopenedAt = now();
+    q.materials.forEach((mid) => {
+      const n = room.nodes.find((x) => x.id === mid);
+      if (n && n.kind === 'event' && n.state === 'resolved' && !(n.edited && n.edited.state)) n.state = 'quest';
+    });
+    return { ok: true, turn };
+  }
+
   // 시작 문장을 넣었다(다음부터는 '상황 다시 알리기')
   function markStart(room, id) {
     const q = find(room, id);
@@ -253,15 +277,17 @@ ZST.quests = (() => {
         .map((e) => ({ turn: e.turn, emotion: e.emotion.emotion, place: e.place || '', line: e.name }));
     }
     const startTurn = Math.min(...nodes.map((n) => n.turn), q.offeredTurn);
+    // 클리어된 턴에 체크된 조건과 그 근거 문장(사용자가 정말 끝났는지 보고 되돌릴 수 있게)
+    const proof = q.conds.filter((c) => c.done && c.doneTurn === q.clearedTurn).map((c) => ({ text: c.text, evidence: c.evidence || null, manual: !!c.manual }));
     return {
-      id: q.id, title: q.title, startTurn, endTurn: q.clearedTurn,
+      id: q.id, title: q.title, startTurn, endTurn: q.clearedTurn, proof,
       item: item ? { id: item.id, name: item.name } : null,
       steps,
     };
   }
 
   return {
-    DEMO, MAX_OPEN, MAX_STARRED, isOpen, offer, demoOffer, judge, accept, later, decline, abandon, star, toggle, markStart,
+    DEMO, MAX_OPEN, MAX_STARRED, isOpen, offer, demoOffer, judge, accept, later, decline, abandon, star, toggle, markStart, reopen,
     startText, situationText, clearCard, condMet,
   };
 })();

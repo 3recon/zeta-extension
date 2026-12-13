@@ -240,6 +240,10 @@
     const ok = await insertText(text, kind === 'start' ? '퀘스트 시작 문장을 넣었어요. 이어서 보내 보세요.' : '퀘스트 상황을 입력창에 넣었어요.');
     if (ok && kind === 'start') await act(store.markQuestStart)(id);
   });
+  panel.on('onClearUndo', async (id) => {
+    const out = await act(store.reopenQuest)(id);
+    if (out && out.ok) panel.toast('퀘스트를 다시 진행 중으로 돌렸어요. 이야기가 이어지면 조건을 다시 살펴요.');
+  });
   panel.on('onClearClose', async (id) => {
     const out = await act(store.finishQuest)(id);
     if (out && out.ok) panel.reveal(out.itemId || out.eventId);

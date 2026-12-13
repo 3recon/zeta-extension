@@ -298,6 +298,11 @@ ZST.theme = (() => {
     .jstep span { font-size: 11px; color: ${t.text3}; word-break: keep-all; }
     .clear .reward { margin: 18px 0; padding: 12px; border-radius: 12px; background: ${t.bg}; font-size: 13px; color: ${t.text2}; display: flex; gap: 10px; align-items: center; text-align: left; }
     .clear .reward b { color: ${t.text}; }
+    .clear .proof { list-style: none; margin: 0 0 14px; padding: 10px 12px; border-radius: 12px; background: ${t.bg}; text-align: left; display: flex; flex-direction: column; gap: 8px; }
+    .clear .proof li { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
+    .clear .proof b { color: ${t.text}; font-weight: 600; }
+    .clear .proof span { color: ${t.text3}; word-break: keep-all; }
+    .clear .btn.undo { margin-top: 6px; }
     @keyframes slide { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
     @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
     @keyframes rise { from { transform: translateY(16px) scale(.97); opacity: 0; } to { transform: none; opacity: 1; } }

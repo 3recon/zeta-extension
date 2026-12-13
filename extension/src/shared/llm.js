@@ -36,9 +36,16 @@ AI 캐릭터의 답변 1개를 읽고 네 가지를 JSON으로 돌려준다.
      - reinject: 나중에 대화에 다시 넣을 짧은 구절. 당시 감정이 드러나게 쓴다. 예: "주모가 두려워하며 감추던 장부", "사또가 격분해 장부를 내던졌던 일".
 감정이 강한 장면(intensity 3)의 기억을 먼저 둔다.
 
-3. quest_progress: "열린 퀘스트" 중 진행 중인 것마다, 이 답변에서 새로 이루어진 조건의 번호(1부터). 이루어진 것이 없으면 그 퀘스트는 빼거나 done을 []로 둔다.
+3. quest_progress: "열린 퀘스트" 중 진행 중인 것마다, 이 답변에서 새로 이루어진 조건. 이루어진 것이 없으면 그 퀘스트는 빼거나 checks를 []로 둔다.
    - quest_id: 목록에 적힌 id를 그대로.
-   - done: 조건 번호 배열. 이미 체크된 조건은 다시 넣지 않는다. 답변에서 그 일이 실제로 일어났을 때만 넣는다(말로만 계획하면 아니다).
+   - checks: 이번에 이루어진 조건마다 { cond, quote }. 이미 체크된 조건은 다시 넣지 않는다.
+     - cond: 조건 번호(1부터).
+     - quote: 그 일이 이루어졌음을 보여 주는 답변 원문 문장 하나를 글자 그대로 복사한다. 근거 문장을 댈 수 없으면 체크하지 않는다.
+   - 엄격하게 판정한다. 조건이 가리키는 일이 끝까지 이루어지고 결과가 굳었을 때만 체크한다.
+     - 체크하지 않는 것: 시도, 계획, 예고, 말로만 하는 약속, 잠깐의 우위, 곧 뒤집힐 수 있는 상태.
+       예) 범인을 쓰러뜨렸지만 다시 일어나려 한다 → "범인을 제압한다"는 아직 아니다. 붙잡았지만 놓칠 것 같다 → 아니다.
+     - 답변 마지막 장면이 조건과 반대로 흘러가고 있으면(달아나려 함, 효과가 풀려 감, 긴장이 남아 있음) 체크하지 않는다.
+     - 퀘스트를 끝내는 마지막 남은 조건은 특히 엄격하게, 결말이 분명할 때만 체크한다. 애매하면 체크하지 않는다.
 
 4. quest_offers: 이야기를 이끌 다음 목표가 분명히 보일 때만 퀘스트 1개를 제안한다. 대부분의 답변에서는 빈 배열이다.
    - 재료(materials)는 "이미 있는 기억" 또는 이번 nodes 중 해결되지 않은 사건과 얽힌 물품의 name 1~3개.
@@ -101,8 +108,19 @@ AI 캐릭터의 답변 1개를 읽고 네 가지를 JSON으로 돌려준다.
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['quest_id', 'done'],
-          properties: { quest_id: { type: 'string' }, done: { type: 'array', items: { type: 'integer' } } },
+          required: ['quest_id', 'checks'],
+          properties: {
+            quest_id: { type: 'string' },
+            checks: {
+              type: 'array',
+              items: {
+                type: 'object',
+                additionalProperties: false,
+                required: ['cond', 'quote'],
+                properties: { cond: { type: 'integer' }, quote: { type: 'string' } },
+              },
+            },
+          },
         },
       },
       quest_offers: {
