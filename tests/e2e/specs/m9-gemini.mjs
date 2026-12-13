@@ -1,0 +1,242 @@
+// Gemini 지원(D82): Claude와 같은 지시문·JSON 형식으로 한 번 불러 기억·감정·퀘스트를 받는다.
+// 요청 형식(키 헤더·스키마 변환), 결과 검사, 퀘스트 제안·판정, 오류·거절·동의, 설정 화면(방식별 키·모델 목록)을 본다.
+import {
+  ROOMS, URLS, waitFor, waitConnected, shot, assert,
+  chatFrame, readRoom, sendViaUI, apiMock, geminiReply, setSettings, suggestState, clickPanel, currentSW,
+} from '../harness.mjs';
+
+const GEMINI = {
+  mode: 'gemini', apiKey: '', model: 'claude-opus-5-5', geminiKey: 'AIza-test-0000', geminiModel: 'gemini-flash-latest',
+  consent: true, consentFor: 'gemini', consentAt: '2026-12-13T00:00:00Z',
+};
+const GEN_PATH = '/v1beta/models/gemini-flash-latest:generateContent';
+
+async function open(page, roomId = ROOMS.A) {
+  await page.goto(URLS.room(roomId));
+  await waitConnected(page, roomId);
+  await waitFor(async () => ({ ok: !!(await chatFrame(page)?.$('[data-key^="message-MESSAGE-"]')) }), { label: '모의 대화 렌더' });
+}
+
+async function waitExtract(page, state = 'done') {
+  return waitFor(async () => {
+    const s = await suggestState(page);
+    return { ok: s && s.extractState === state, value: s };
+  }, { label: `추출 ${state}`, timeout: 12000 });
+}
+
+// 보내고 그 답변의 추출·판정이 끝날 때까지
+async function say(page, ctx, text) {
+  const before = (await readRoom(ctx, ROOMS.A)).messages.filter((m) => m.role === 'ai').length;
+  await sendViaUI(page, text);
+  return (await waitFor(async () => {
+    const r = await readRoom(ctx, ROOMS.A);
+    const ais = r.messages.filter((m) => m.role === 'ai');
+    const s = await suggestState(page);
+    return { ok: ais.length === before + 1 && ais[ais.length - 1].extract && s.extractState !== 'running', value: r };
+  }, { label: `추출 완료(${text.slice(0, 12)})`, timeout: 12000 })).value;
+}
+
+const questState = (page) => page.evaluate(() => {
+  const r = document.getElementById('zst-root').shadowRoot;
+  const clear = r.querySelector('[data-role="clear"]');
+  return {
+    cards: [...r.querySelectorAll('[data-role="quests"] .quest')].map((a) => ({
+      id: a.dataset.questId, status: a.dataset.status, title: a.querySelector('.q-title')?.textContent, count: a.querySelector('.q-count')?.textContent ?? null,
+    })),
+    clear: clear.hidden ? null : { title: clear.querySelector('h2')?.textContent },
+  };
+});
+const waitQuest = async (page, pred, label) => (await waitFor(async () => {
+  const q = await questState(page);
+  return { ok: pred(q), value: q };
+}, { label })).value;
+
+const posts = () => apiMock.calls.filter((c) => c.path === GEN_PATH && c.method === 'POST');
+
+// 스키마 안 어디에도 additionalProperties나 정수 enum이 없어야 한다(Gemini responseSchema는 OpenAPI 부분집합)
+function badSchemaKeys(s, at = '$', out = []) {
+  if (!s || typeof s !== 'object') return out;
+  if ('additionalProperties' in s) out.push(`${at}.additionalProperties`);
+  if (s.enum && s.type !== 'string') out.push(`${at}.enum(${s.type})`);
+  for (const [k, v] of Object.entries(s)) if (v && typeof v === 'object') badSchemaKeys(v, `${at}.${k}`, out);
+  return out;
+}
+
+export default [
+  {
+    id: 'M9-01', ref: 'FR-02·FR-14', name: 'Gemini 모드: 요청 형식(키는 헤더로·JSON 스키마 변환·지시문)과 결과 검사(생각 글 무시·원문 보정·강도순)',
+    async run({ page, ctx }) {
+      await setSettings(ctx, GEMINI);
+      apiMock.handler = (c) => c.path === GEN_PATH ? geminiReply({
+        emotions: [{ speaker: '주모', emotion: 'fear', intensity: 3 }, { speaker: '서술', emotion: 'rage', intensity: 2 }],
+        nodes: [
+          { kind: 'item', name: '수결', aliases: [], summary: '김 진사의 서명', place: '', people: [], state: 'open', links: ['장부'], quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '서술', emotion: 'surprise', intensity: 1, reinject: '장부에 남은 김 진사의 수결' },
+          { kind: 'item', name: '장부', aliases: ['외상 장부'], summary: '외상 장부', place: '주막', people: [], state: 'open', links: [], quote: '원문에 없는 문장', speaker: '주모', emotion: 'fear', intensity: 5, reinject: '주모가 두려워하며 감추던 장부' },
+          { kind: 'person', name: '김 진사', summary: 'x', quote: 'x', speaker: '서술', emotion: 'fear', intensity: 1, reinject: 'x' },
+        ],
+        quest_progress: [], quest_offers: [],
+      }, { thought: true }) : { status: 404, json: {} };
+      await open(page);
+      await sendViaUI(page, '장부를 보여 달라고 한다');
+      const { value: s } = await waitExtract(page);
+
+      assert(posts().length === 1, '메시지당 호출 1회 위반', apiMock.calls.map((c) => c.url));
+      assert(!apiMock.calls.some((c) => c.host === 'api.anthropic.com'), 'Gemini 모드인데 Claude로 요청이 나감');
+      const call = posts()[0];
+      assert(call.host === 'generativelanguage.googleapis.com' && call.headers['x-goog-api-key'] === GEMINI.geminiKey, '키 헤더 이상', call.headers);
+      assert(!/key=/.test(call.search), 'API 키가 주소(쿼리)에 들어감', call.search);
+      const g = call.body.generationConfig;
+      assert(g.responseMimeType === 'application/json' && g.responseSchema && g.maxOutputTokens > 0, 'JSON 응답 설정 이상', g);
+      const bad = badSchemaKeys(g.responseSchema);
+      assert(!bad.length, 'Gemini가 받지 않는 스키마 키가 남음', bad);
+      const node = g.responseSchema.properties.nodes.items;
+      assert(node.properties.kind.enum.join() === 'event,item' && node.properties.intensity.type === 'integer' && node.required.includes('quote'), '스키마 변환 이상', node);
+      assert(g.responseSchema.required.join() === 'emotions,nodes,quest_progress,quest_offers', '퀘스트 필드 누락', g.responseSchema.required);
+      assert(/스토리 타임라인/.test(call.body.systemInstruction.parts[0].text), '지시문이 Claude와 다름');
+      const text = call.body.contents[0].parts[0].text;
+      assert(call.body.contents[0].role === 'user' && /\[주모\]/.test(text) && /장부를 보여 달라고 한다/.test(text) && /# 열린 퀘스트/.test(text), '요청 본문 이상', text);
+
+      const r = await readRoom(ctx, ROOMS.A);
+      const ai = r.messages.filter((m) => m.role === 'ai').pop();
+      assert(r.nodes.length === 2 && r.nodes.every((n) => n.source === 'gemini' && ai.text.includes(n.quote)), '결과 검사(인물 제외·원문 보정·출처) 이상', r.nodes.map((n) => [n.name, n.source, n.quote]));
+      assert(r.nodes[0].name === '장부' && r.nodes[0].emotion.intensity === 3, '강도 범위 보정·강도순 정렬 이상', r.nodes.map((n) => [n.name, n.emotion.intensity]));
+      assert(ai.emotions.length === 1 && ai.emotions[0].emotion === 'fear', '잘못된 감정 값을 걸러내지 못함', ai.emotions);
+      assert(/^Gemini · 후보 2개 찾음$/.test(s.extract), '추출 상태 표시 이상', s.extract);
+      return `${r.nodes.map((n) => n.name).join(', ')} · ${s.extract}`;
+    },
+  },
+  {
+    id: 'M9-02', ref: 'FR-25·FR-26·FR-28', name: 'Gemini 모드: 같은 호출에서 퀘스트를 제안·판정해 클리어까지 간다',
+    async run({ page, ctx }) {
+      await setSettings(ctx, GEMINI);
+      const book = { kind: 'item', name: '장부', aliases: [], summary: '외상 장부', place: '주막', people: [], state: 'open', links: [], quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '주모', emotion: 'fear', intensity: 3, reinject: '주모가 두려워하며 감추던 장부' };
+      let n = 0, qid = null;
+      apiMock.handler = (call) => {
+        n++;
+        const base = { emotions: [{ speaker: '서술', emotion: 'anticipation', intensity: 2 }], nodes: [book], quest_progress: [], quest_offers: [] };
+        if (n === 1) return geminiReply(base);
+        if (n === 2) return geminiReply({ ...base, quest_offers: [{ title: '장부의 비밀', desc: '장부의 외상이 누구 것인지 밝혀요.', conds: ['장부를 사또에게 보인다', '김 진사가 자백한다'], materials: ['장부'], start: '장부를 들고 관아로 간다' }] });
+        qid = (call.body.contents[0].parts[0].text.match(/id: (q-[0-9a-z]+)/) || [])[1] || qid;
+        return geminiReply({ ...base, quest_progress: [{ quest_id: qid, done: n === 3 ? [1] : [2] }] });
+      };
+      await open(page);
+      await say(page, ctx, '장부를 본다');
+      const cand = (await suggestState(page)).items.find((x) => x.name === '장부');
+      await clickPanel(page, `.cand[data-node-id="${cand.id}"]`);
+      await say(page, ctx, '!장부를 다시 펼친다.');
+      let q = await waitQuest(page, (x) => x.cards.length === 1, 'Gemini 제안');
+      assert(q.cards[0].title === '장부의 비밀', '제안 이상', q.cards[0]);
+      await clickPanel(page, `.quest[data-quest-id="${q.cards[0].id}"] [data-act="accept"]`);
+      await waitQuest(page, (x) => x.cards[0] && x.cards[0].status === 'active', '수락');
+      await say(page, ctx, '!사또에게 장부를 보인다.');
+      assert(/진행 중 · "장부의 비밀"/.test(posts()[2].body.contents[0].parts[0].text), '열린 퀘스트가 요청에 없음');
+      await waitQuest(page, (x) => x.cards[0] && x.cards[0].count === '1/2', '조건 1');
+      await say(page, ctx, '!김 진사가 자백한다.');
+      q = await waitQuest(page, (x) => !!x.clear, '클리어');
+      const room = await readRoom(ctx, ROOMS.A);
+      assert(posts().length === 4, '메시지당 1회 호출이 아님', posts().length);
+      assert(room.quests[0].source === 'gemini', '퀘스트 출처가 gemini가 아님', room.quests[0].source);
+      return { calls: posts().length, clear: q.clear.title };
+    },
+  },
+  {
+    id: 'M9-03', ref: 'FR-02', name: 'Gemini 오류(잘못된 키·안전 필터·요청 차단)는 패널에 알리고 데모로 몰래 바꾸지 않는다',
+    async run({ page, ctx }) {
+      await setSettings(ctx, GEMINI);
+      apiMock.handler = () => ({ status: 400, json: { error: { code: 400, message: 'API key not valid. Please pass a valid API key.', status: 'INVALID_ARGUMENT', details: [{ reason: 'API_KEY_INVALID' }] } } });
+      await open(page);
+      await sendViaUI(page, '첫째 행동');
+      const { value: s1 } = await waitExtract(page, 'error');
+      assert(/API 키가 올바르지 않아요/.test(s1.extract), '잘못된 키 안내 이상', s1.extract);
+      assert((await readRoom(ctx, ROOMS.A)).nodes.length === 0, '오류인데 후보가 생김(데모로 바뀜 의심)');
+
+      const notes = [s1.extract];
+      const base = (await readRoom(ctx, ROOMS.A)).messages.filter((m) => m.role === 'ai').length;
+      for (const [i, extra] of [[2, { finishReason: 'SAFETY' }], [3, { noCandidates: true, blockReason: 'PROHIBITED_CONTENT' }]]) {
+        apiMock.handler = () => geminiReply({ emotions: [], nodes: [] }, extra);
+        await sendViaUI(page, `${i}번째 행동`);
+        const { value } = await waitFor(async () => {
+          const r = await readRoom(ctx, ROOMS.A);
+          const ai = r.messages.filter((m) => m.role === 'ai');
+          const last = ai[base + i - 2];
+          return { ok: ai.length === base + i - 1 && last && last.extract && last.extract.code === 'refusal', value: last && last.extract };
+        }, { label: `거절 ${i}`, timeout: 12000 });
+        notes.push(value.message || value.code);
+      }
+      assert((await readRoom(ctx, ROOMS.A)).nodes.length === 0, '거절인데 후보가 생김');
+      return notes.join(' / ');
+    },
+  },
+  {
+    id: 'M9-04', ref: '개인정보', name: 'Claude에만 동의했다면 Gemini 모드여도 대화를 보내지 않는다',
+    async run({ page, ctx }) {
+      await setSettings(ctx, { ...GEMINI, consentFor: 'claude' });
+      apiMock.handler = () => geminiReply({ emotions: [], nodes: [] });
+      await open(page);
+      await sendViaUI(page, '장부를 펼친다');
+      const { value: s } = await waitExtract(page, 'error');
+      assert(apiMock.calls.length === 0, '동의 없이 API 요청이 나감', apiMock.calls.map((c) => c.url));
+      assert(/Gemini/.test(s.extract) && /동의/.test(s.extract), '동의 안내 이상', s.extract);
+      return s.extract;
+    },
+  },
+  {
+    id: 'M9-05', ref: 'API 키·개인정보', name: '설정 화면: Gemini 키·동의(Google로 전송 안내)·연결 확인 뒤 모델 목록, 방식별 키는 따로 남는다',
+    async run({ page, ctx, extId }) {
+      await setSettings(ctx, { mode: 'claude', apiKey: 'sk-ant-keep', model: 'claude-opus-5-5', consent: true, consentAt: '2026-12-11T00:00:00Z' });
+      await page.goto(`chrome-extension://${extId}/options/index.html`);
+      await page.waitForSelector('.seg-btn[data-mode="claude"][aria-checked="true"]');
+      assert(await page.inputValue('#apiKey') === 'sk-ant-keep' && await page.isChecked('#consent'), '예전 Claude 설정(동의 포함)을 못 읽음');
+
+      await page.click('.seg-btn[data-mode="gemini"]');
+      const ui = await page.evaluate(() => ({
+        title: document.querySelector('#llm-title').textContent,
+        placeholder: document.querySelector('#apiKey').placeholder,
+        key: document.querySelector('#apiKey').value,
+        type: document.querySelector('#apiKey').type,
+        consent: document.querySelector('#consent').checked,
+        consentText: document.querySelector('[data-role="consent-text"]').textContent,
+        where: document.querySelector('[data-role="key-where"]').textContent,
+        models: [...document.querySelectorAll('#model option')].map((o) => o.value),
+      }));
+      assert(ui.title === 'Gemini API' && /AIza/.test(ui.placeholder) && ui.key === '' && ui.type === 'password', 'Gemini 칸 이상', ui);
+      assert(!ui.consent && /Google/.test(ui.consentText) && !/Anthropic/.test(ui.consentText), 'Claude 동의가 Gemini로 넘어가거나 전송 안내 이상', ui);
+      assert(/aistudio\.google\.com/.test(ui.where) && ui.models[0] === 'gemini-flash-latest', '키 안내·기본 모델 이상', ui);
+
+      await page.fill('#apiKey', 'AIza-test-1234');
+      await page.click('#save');
+      assert(/동의/.test(await page.textContent('[data-role="save-status"]')), '동의 없이 저장됨');
+
+      apiMock.handler = (c) => {
+        if (c.path === '/v1beta/models/gemini-flash-latest') return { status: 200, json: { name: 'models/gemini-flash-latest', displayName: 'Gemini Flash Latest' } };
+        if (c.path === '/v1beta/models') return { status: 200, json: { models: [
+          { name: 'models/gemini-9-pro', displayName: 'Gemini 9 Pro', supportedGenerationMethods: ['generateContent', 'countTokens'] },
+          { name: 'models/gemini-embedding-001', displayName: 'Gemini Embedding', supportedGenerationMethods: ['embedContent'] },
+          { name: 'models/gemini-9-flash-image', displayName: 'Gemini 9 Flash Image', supportedGenerationMethods: ['generateContent'] },
+          { name: 'models/gemma-9', displayName: 'Gemma 9', supportedGenerationMethods: ['generateContent'] },
+        ] } };
+        return { status: 404, json: {} };
+      };
+      await page.click('#test');
+      await page.waitForSelector('[data-role="test-status"][data-tone="ok"]');
+      const testCall = apiMock.calls.find((c) => c.path === '/v1beta/models/gemini-flash-latest');
+      assert(testCall && testCall.headers['x-goog-api-key'] === 'AIza-test-1234' && !/key=/.test(testCall.search), '연결 확인 요청 이상', apiMock.calls);
+      const models = await page.$$eval('#model option', (os) => os.map((o) => o.value));
+      assert(models.includes('gemini-9-pro') && !models.some((m) => /embedding|image|gemma/.test(m)) && models[0] === 'gemini-flash-latest', '모델 목록 채우기 이상', models);
+
+      await page.selectOption('#model', 'gemini-9-pro');
+      await page.check('#consent');
+      await page.click('#save');
+      await page.waitForSelector('[data-role="save-status"][data-tone="ok"]');
+      const st = (await currentSW(ctx).evaluate(() => chrome.storage.local.get('zst:settings')))['zst:settings'];
+      assert(st.mode === 'gemini' && st.geminiKey === 'AIza-test-1234' && st.geminiModel === 'gemini-9-pro' && st.consentFor === 'gemini' && st.consent === true, 'Gemini 설정 저장 이상', st);
+      assert(st.apiKey === 'sk-ant-keep' && st.model === 'claude-opus-5-5', 'Claude 키가 지워짐', st);
+      const saved = await page.textContent('[data-role="save-status"]');
+      await shot(page, 'm9-05-options-gemini');
+
+      await page.click('.seg-btn[data-mode="claude"]');
+      assert(await page.inputValue('#apiKey') === 'sk-ant-keep' && !(await page.isChecked('#consent')), 'Claude로 돌아갔을 때 키·동의 상태 이상');
+      return `${saved} · ${st.geminiModel}`;
+    },
+  },
+];

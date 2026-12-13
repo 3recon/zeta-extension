@@ -146,7 +146,7 @@
   async function refreshMode() {
     try {
       const r = await chrome.runtime.sendMessage({ type: MSG.SETTINGS_MODE });
-      panel.setDemo(!r || !r.ok || r.mode !== 'claude');
+      panel.setDemo(!r || !r.ok || !ZST.isLlmSource(r.mode));
       panel.setRecallStyle(r && r.recallStyle);
       if (lastView) show(lastView);
     } catch { panel.setDemo(true); }

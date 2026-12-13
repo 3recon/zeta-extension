@@ -20,5 +20,9 @@ ZST.MSG = Object.freeze({
   OPEN_OPTIONS: 'options/open', // 바깥 → SW: 옵션 화면 열기
 });
 
+// LLM으로 추출한 결과의 source 값(D82). 데모·온디바이스·수동과 구분한다.
+ZST.LLM_SOURCES = Object.freeze(['claude', 'gemini']);
+ZST.isLlmSource = (s) => ZST.LLM_SOURCES.includes(s);
+
 ZST.toFrame = (type, payload) => chrome.runtime.sendMessage({ route: 'frame', type, payload });
 ZST.toTop = (type, payload) => chrome.runtime.sendMessage({ route: 'top', type, payload });

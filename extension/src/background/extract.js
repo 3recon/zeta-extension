@@ -77,20 +77,23 @@ ZST.extractCore = (() => {
     return { emotions, nodes: nodes.slice(0, MAX_NODES).map(({ order, ...n }) => n), quests: normQuests(raw) };
   }
 
-  async function claudeSettings() {
+  // Claude 또는 Gemini(D82). 데모면 null. 둘 다 같은 지시문·JSON 형식이라 결과 검사는 하나로 한다.
+  async function llmSettings() {
     const s = await ZST.settings.get();
-    if (s.mode !== 'claude') return null;
-    if (!s.consent) throw new ZST.llm.LlmError('consent', '옵션 화면에서 대화 전송에 동의해야 Claude로 추출할 수 있어요.');
-    if (!s.apiKey) throw new ZST.llm.LlmError('auth', '옵션 화면에서 API 키를 넣어 주세요.');
-    return s;
+    const llm = ZST.settings.llmOf(s);
+    if (!llm) return null;
+    const name = ZST.settings.PROVIDERS[llm.provider].name;
+    if (!ZST.settings.consentedTo(s, llm.provider)) throw new ZST.llm.LlmError('consent', `옵션 화면에서 대화 전송에 동의해야 ${name}로 추출할 수 있어요.`);
+    if (!llm.apiKey) throw new ZST.llm.LlmError('auth', '옵션 화면에서 API 키를 넣어 주세요.');
+    return { ...llm, client: llm.provider === 'gemini' ? ZST.gemini : ZST.llm };
   }
 
   // 입력: { text, segments, userText, memory, place, quests }
   async function run(input) {
-    const s = await claudeSettings();
+    const s = await llmSettings();
     if (s) {
-      const raw = await ZST.llm.extract({ apiKey: s.apiKey, model: s.model, input });
-      return { source: 'claude', model: raw.model || s.model, ...normalize(raw, input) };
+      const raw = await s.client.extract({ apiKey: s.apiKey, model: s.model, input });
+      return { source: s.provider, model: raw.model || s.model, ...normalize(raw, input) };
     }
     // 키 없음(기본): 기억은 사전, 감정은 온디바이스 모델(D34, 모델 파일이 없으면 사전 감정). FR-21은 보류.
     const scored = await modelScorer(input).catch(() => null);
@@ -101,12 +104,12 @@ ZST.extractCore = (() => {
   // FR-04 수동 추가: 사용자가 고른 글 → 기억 초안 1개. 입력: { selection, text, segments, memory, place }
   // Claude 모드에서는 사용자가 버튼을 눌렀을 때만 고른 글로 1회 호출한다.
   async function runManual(input) {
-    const s = await claudeSettings();
+    const s = await llmSettings();
     const fallback = () => normNode(ZST.demo.manual(input), 0, input.text, { speaker: ZST.NARRATOR, emotion: 'anticipation', intensity: 1 });
     if (s) {
-      const raw = await ZST.llm.extract({ apiKey: s.apiKey, model: s.model, input, manual: true });
+      const raw = await s.client.extract({ apiKey: s.apiKey, model: s.model, input, manual: true });
       const node = normalize(raw, input).nodes[0];
-      return { source: 'claude', node: node || fallback() };
+      return { source: s.provider, node: node || fallback() };
     }
     return { source: 'demo', node: fallback() };
   }

@@ -162,7 +162,7 @@ ZST.store = (() => {
 
   // 데모 퀘스트 제안: Claude 모드에서는 추출 응답이 제안한다
   const demoOffer = (room) => {
-    if (room.lastSource === 'claude' || !settingsOf(room).quests) return null;
+    if (ZST.isLlmSource(room.lastSource) || !settingsOf(room).quests) return null;
     const q = ZST.quests.demoOffer(room);
     if (q) usage('quest_offered');
     return q;
@@ -289,11 +289,11 @@ ZST.store = (() => {
       });
       // FR-26 진행 판정 → FR-25 제안 (같은 답변에서 제안된 퀘스트는 다음 답변부터 판정)
       const qs = result.quests || {};
-      cleared = ZST.quests.judge(room, { text: judgeText(msg), turn: msg.turn, progress: result.source === 'claude' ? qs.progress || [] : null });
+      cleared = ZST.quests.judge(room, { text: judgeText(msg), turn: msg.turn, progress: ZST.isLlmSource(result.source) ? qs.progress || [] : null });
       onCleared(room, cleared);
       if (cleared.length) usage('quest_cleared', cleared.length);
-      if (result.source === 'claude') {
-        offered = opts.quests ? (qs.offers || []).map((o) => ZST.quests.offer(room, o, 'claude')).find(Boolean) || null : null;
+      if (ZST.isLlmSource(result.source)) {
+        offered = opts.quests ? (qs.offers || []).map((o) => ZST.quests.offer(room, o, result.source)).find(Boolean) || null : null;
         if (offered) usage('quest_offered');
       } else {
         offered = demoOffer(room);

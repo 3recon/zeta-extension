@@ -57,16 +57,54 @@
   document.head.appendChild(style);
 
   const $ = (s) => document.querySelector(s);
-  const state = { mode: 'demo', recallStyle: 'mix' };
+  // keys·models: 방식별로 따로 기억해, Claude와 Gemini를 오가도 입력한 키가 지워지지 않는다(D82)
+  const state = { mode: 'demo', recallStyle: 'mix', keys: { claude: '', gemini: '' }, models: { claude: '', gemini: '' }, consentFor: null, consent: false };
   const HINT = {
-    demo: 'API 키 없이 이 컴퓨터 안에서 찾아요. 감정은 확장에 들어 있는 작은 분류 모델이, 후보는 사전이 찾아요. 대화는 어디로도 전송되지 않아요.',
-    claude: '새 AI 답변마다 Claude를 한 번 불러 후보 0~3개와 화자별 감정을 찾아요. API 사용료는 내 키로 청구돼요.',
+    demo: 'API 키 없이 이 컴퓨터 안에서 찾아요. 기억 후보와 감정은 내장 사전이 찾아요. 대화는 어디로도 전송되지 않아요.',
+    claude: '새 AI 답변마다 Claude를 한 번 불러 기억 후보·감정·퀘스트 제안·진행 판정을 함께 받아요. API 사용료는 내 키로 청구돼요.',
+    gemini: '새 AI 답변마다 Gemini를 한 번 불러 기억 후보·감정·퀘스트 제안·진행 판정을 함께 받아요. 무료 등급은 호출 수 제한이 있고, 그 밖의 사용료는 내 키로 청구돼요.',
   };
+  const PROVIDER_UI = {
+    claude: { title: 'Claude API', placeholder: 'sk-ant-로 시작하는 키', where: 'console.anthropic.com의 API Keys에서 만들 수 있어요.', company: 'Anthropic' },
+    gemini: { title: 'Gemini API', placeholder: 'AIza로 시작하는 키', where: 'aistudio.google.com의 Get API key에서 만들 수 있어요. 무료 등급으로 보낸 내용은 Google이 서비스 개선에 쓸 수 있어요.', company: 'Google' },
+  };
+  const isLlm = (m) => m === 'claude' || m === 'gemini';
+  const modelList = (p) => (p === 'gemini' ? state.geminiModels || ZST.settings.GEMINI_MODELS : ZST.settings.MODELS);
 
   const say = (sel, text, tone) => { const e = $(sel); e.textContent = text; e.dataset.tone = tone || ''; };
 
+  // 지금 보이는 키·모델·동의 칸 값을 state에 담는다
+  const stash = () => {
+    if (!isLlm(state.mode)) return;
+    state.keys[state.mode] = $('#apiKey').value.trim();
+    state.models[state.mode] = $('#model').value;
+    if ($('#consent').checked) state.consentFor = state.mode;
+    else if (state.consentFor === state.mode) state.consentFor = null;
+  };
+  const fillModels = (p) => {
+    const sel = $('#model');
+    const list = modelList(p).slice();
+    const want = state.models[p];
+    if (want && !list.some((m) => m.id === want)) list.unshift({ id: want, label: want });
+    sel.replaceChildren(...list.map((m) => new Option(m.label, m.id)));
+    sel.value = want || list[0].id;
+  };
   const setMode = (mode) => {
+    stash();
     state.mode = mode;
+    if (isLlm(mode)) {
+      const ui = PROVIDER_UI[mode];
+      $('#llm-title').textContent = ui.title;
+      $('#apiKey').placeholder = ui.placeholder;
+      $('#apiKey').value = state.keys[mode];
+      $('[data-role="key-where"]').textContent = ui.where;
+      fillModels(mode);
+      $('#consent').checked = state.consentFor === mode;
+      const ct = $('[data-role="consent-text"]');
+      ct.replaceChildren(`${ui.title}를 쓰면 새 AI 답변이 끝날 때마다 `, Object.assign(document.createElement('strong'), { textContent: '그 답변과 직전 내 메시지' }),
+        `, 이미 저장한 기억 이름과 열린 퀘스트가 ${ui.company}로 전송돼요. 기본 모드에서는 아무것도 전송하지 않아요.`);
+      say('[data-role="test-status"]', '');
+    }
     // FR-19 사용 기록: 요약·내보내기·지우기
   async function renderUsage() {
     const u = await ZST.usage.read();
@@ -111,7 +149,7 @@
   renderUsage();
 
   document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
-    $('[data-role="claude-box"]').hidden = mode !== 'claude';
+    $('[data-role="llm-box"]').hidden = !isLlm(mode);
     $('[data-role="mode-hint"]').textContent = HINT[mode];
     say('[data-role="save-status"]', '');
   };
@@ -130,34 +168,39 @@
     say('[data-role="save-status"]', '');
   };
 
-  ZST.settings.MODELS.forEach((m) => $('#model').append(new Option(m.label, m.id)));
-
   async function load() {
     const s = await ZST.settings.get();
-    $('#apiKey').value = s.apiKey;
-    $('#model').value = s.model;
-    $('#consent').checked = !!s.consent;
+    state.keys = { claude: s.apiKey, gemini: s.geminiKey };
+    state.models = { claude: s.model, gemini: s.geminiModel };
+    state.consentFor = s.consent ? s.consentFor || 'claude' : null;
+    state.mode = 'demo';
     setMode(s.mode);
     setRecall(s.recallStyle);
   }
 
   async function save() {
-    const apiKey = $('#apiKey').value.trim();
-    if (state.mode === 'claude') {
-      if (!apiKey) return say('[data-role="save-status"]', 'API 키를 넣어 주세요.', 'error');
-      if (!$('#consent').checked) return say('[data-role="save-status"]', '대화 전송에 동의해야 Claude API를 쓸 수 있어요.', 'error');
+    stash();
+    const m = state.mode;
+    if (isLlm(m)) {
+      if (!state.keys[m]) return say('[data-role="save-status"]', 'API 키를 넣어 주세요.', 'error');
+      if (state.consentFor !== m) return say('[data-role="save-status"]', `대화 전송에 동의해야 ${PROVIDER_UI[m].title}를 쓸 수 있어요.`, 'error');
     }
-    const consent = state.mode === 'claude' ? true : $('#consent').checked;
+    const consent = !!state.consentFor;
     const prev = await ZST.settings.get();
+    const sameConsent = consent && prev.consent && (prev.consentFor || 'claude') === state.consentFor;
     await ZST.settings.set({
-      mode: state.mode,
-      apiKey,
-      model: $('#model').value,
+      mode: m,
+      apiKey: state.keys.claude,
+      model: state.models.claude || ZST.settings.MODELS[0].id,
+      geminiKey: state.keys.gemini,
+      geminiModel: state.models.gemini || ZST.settings.GEMINI_MODELS[0].id,
       consent,
-      consentAt: consent ? prev.consentAt || new Date().toISOString() : null,
+      consentFor: state.consentFor,
+      consentAt: consent ? (sameConsent && prev.consentAt) || new Date().toISOString() : null,
       recallStyle: state.recallStyle,
     });
-    say('[data-role="save-status"]', state.mode === 'claude' ? '저장했어요. 다음 AI 답변부터 Claude로 찾아요.' : '저장했어요. 기본 모드(키 없이)로 찾아요.', 'ok');
+    const name = isLlm(m) ? ZST.settings.PROVIDERS[m].name : '';
+    say('[data-role="save-status"]', name ? `저장했어요. 다음 AI 답변부터 ${name}로 찾아요.` : '저장했어요. 기본 모드(키 없이)로 찾아요.', 'ok');
   }
 
   async function test() {
@@ -165,8 +208,19 @@
     if (!apiKey) return say('[data-role="test-status"]', 'API 키를 넣어 주세요.', 'error');
     $('#test').disabled = true;
     say('[data-role="test-status"]', '확인하는 중이에요…');
+    const p = state.mode;
     try {
-      const r = await ZST.llm.test({ apiKey, model: $('#model').value });
+      const client = p === 'gemini' ? ZST.gemini : ZST.llm;
+      const r = await client.test({ apiKey, model: $('#model').value });
+      if (p === 'gemini') {
+        // 이 키로 쓸 수 있는 모델로 선택 칸을 다시 채운다(목록을 못 받아도 연결 확인은 성공)
+        const list = await ZST.gemini.listModels({ apiKey }).catch(() => []);
+        if (list.length) {
+          state.models.gemini = $('#model').value;
+          state.geminiModels = [...ZST.settings.GEMINI_MODELS, ...list.filter((m) => !ZST.settings.GEMINI_MODELS.some((d) => d.id === m.id))];
+          fillModels('gemini');
+        }
+      }
       say('[data-role="test-status"]', `연결됐어요 · ${r.name}`, 'ok');
     } catch (e) {
       say('[data-role="test-status"]', e.message || '연결에 실패했어요.', 'error');

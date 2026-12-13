@@ -41,6 +41,22 @@ export const claudeReply = (obj, extra = {}) => ({
   },
 });
 
+// Gemini generateContent 응답 모양 (D82)
+export const geminiReply = (obj, extra = {}) => ({
+  status: 200,
+  json: {
+    candidates: extra.noCandidates ? [] : [{
+      content: { role: 'model', parts: [...(extra.thought ? [{ text: '생각 중', thought: true }] : []), { text: typeof obj === 'string' ? obj : JSON.stringify(obj) }] },
+      finishReason: extra.finishReason || 'STOP',
+    }],
+    ...(extra.blockReason ? { promptFeedback: { blockReason: extra.blockReason } } : {}),
+    modelVersion: extra.model || 'gemini-flash-latest',
+    usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 10 },
+  },
+});
+
+const API_HOSTS = new Set(['api.anthropic.com', 'generativelanguage.googleapis.com']);
+
 async function route(ctx) {
   await ctx.route('**/*', (r) => {
     const u = new URL(r.request().url());
@@ -50,11 +66,11 @@ async function route(ctx) {
     if (u.hostname === 'frame.pingpong.ai' && u.pathname === '/v2/index.html') return html(fixture('pingpong-index.html'));
     if (u.hostname === 'frame.pingpong.ai' && u.pathname === '/v2/warm.html') return html(fixture('pingpong-warm.html'));
     if (u.hostname === 'example.com') return html(fixture('other-site.html'));
-    if (u.hostname === 'api.anthropic.com') {
+    if (API_HOSTS.has(u.hostname)) {
       const req = r.request();
       let body = null;
       try { body = req.postDataJSON(); } catch { body = req.postData(); }
-      const call = { url: u.href, path: u.pathname, method: req.method(), headers: req.headers(), body };
+      const call = { url: u.href, host: u.hostname, path: u.pathname, search: u.search, method: req.method(), headers: req.headers(), body };
       apiMock.calls.push(call);
       if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST' } });
       if (!apiMock.handler) return r.abort();

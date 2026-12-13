@@ -720,7 +720,7 @@ ZST.panel = (() => {
     else if (st.state === 'running') box.textContent = '기억할 것을 찾는 중이에요…';
     else if (st.state === 'error') box.textContent = `추출 실패 · ${st.error}`;
     else {
-      const src = { claude: 'Claude', local: '온디바이스' }[st.source] || '데모 모드';
+      const src = { claude: 'Claude', gemini: 'Gemini', local: '온디바이스' }[st.source] || '데모 모드';
       box.textContent = st.merged ? `${src} · 후보 ${st.count - st.merged}개 · 다시 등장 ${st.merged}개` : `${src} · 후보 ${st.count}개 찾음`;
     }
     document.documentElement.dataset.zstExtract = st ? st.state : ''; // 자동화 검증용

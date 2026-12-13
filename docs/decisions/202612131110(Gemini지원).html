@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · Gemini 지원 (2026-12-13 11:10)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff; --danger:#f04438;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.warn { background:rgba(240,68,56,.15); color:#fda29b; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Gemini 지원 — Claude와 나란히 고르는 두 번째 LLM</h1>
+  <p class="meta">2026-12-13 11:10 · 이전 기록: 202612131020(출시전정리) · 기준: requirement-v3.md · 브랜치: v3-finish</p>
+
+  <h2>판단</h2>
+  <div class="card"><h3>D82. Gemini를 Claude와 같은 지시문·같은 JSON 형식으로 붙인다 <span class="chip primary">FR-02 · FR-14 · FR-25 · FR-26</span></h3>
+    <p>사용자 요청으로 설정 화면의 추출 방식에 "Gemini API"를 더했다. 메시지당 한 번 부르고, 기억·감정·퀘스트 제안·진행 판정을 한 응답으로 받는 구조는 그대로다. 지시문(SYSTEM)과 JSON 스키마, 요청 본문(userContent)은 Claude와 같은 것을 쓰고, 결과 검사(extractCore.normalize)와 저장도 하나로 둔다. 다른 것은 호출 부분(<code>src/shared/gemini.js</code>)뿐이다.</p>
+    <p class="why">두 모델을 같은 조건으로 비교할 수 있고, 프롬프트를 고치면 양쪽에 함께 반영된다. 사용자가 가진 키로 바로 시연할 수 있다.</p></div>
+
+  <div class="card"><h3>세부 판단</h3>
+    <p><b>스키마 변환:</b> Gemini의 responseSchema는 OpenAPI 부분집합이라 <code>additionalProperties</code>와 정수 enum을 받지 않는다. 이 둘을 빼고 보내며, 강도 1~3 범위는 원래처럼 normalize가 맞춘다.</p>
+    <p><b>키 전달:</b> 주소 쿼리(<code>?key=</code>)가 아니라 <code>x-goog-api-key</code> 헤더로 보낸다. 주소는 기록에 남기 쉽다.</p>
+    <p><b>모델:</b> 이름이 자주 바뀌어서 기본값은 최신 모델을 가리키는 별칭(<code>gemini-flash-latest</code>, <code>gemini-flash-lite-latest</code>)으로 둔다. 연결 확인에 성공하면 그 키로 쓸 수 있는 글 생성 모델 목록을 받아 선택 칸을 채운다(이미지·음성·임베딩·Gemma 제외).</p>
+    <p><b>안전 필터:</b> 필터 설정을 낮추지 않는다(CLAUDE.md: 검열을 우회하는 기능은 만들지 않는다). 필터에 걸리면 Claude의 거절과 같이 "분석을 거절했어요"로 알리고, 데모로 몰래 바꾸지 않는다.</p>
+    <p><b>키와 동의:</b> 키와 모델은 방식마다 따로 저장해, Claude와 Gemini를 오가도 지워지지 않는다. 전송 동의는 보내는 곳(Anthropic 또는 Google)에 묶는다(<code>consentFor</code>). Claude에 동의했다고 Google로 보내지 않는다. 예전 설정(값 없음)은 Claude 동의로 읽는다.</p>
+    <p><b>무료 등급 안내:</b> 무료 등급으로 보낸 내용은 Google이 서비스 개선에 쓸 수 있다는 점을 키 안내 문구와 README에 적었다.</p></div>
+
+  <div class="card"><h3>검증</h3>
+    <p>E2E M9-01~05를 더했다(요청 형식, 퀘스트 제안부터 클리어까지, 오류·안전 필터·요청 차단, 동의, 설정 화면). 스키마 변환을 일부러 망가뜨리면 M9-01이 실패하는 것을 확인했다. 전체 76건이 통과했다. 실제 Gemini API로는 아직 부르지 않았다.</p></div>
+</main>
+</body>
+</html>

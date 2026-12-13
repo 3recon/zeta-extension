@@ -2,7 +2,7 @@
 // content script끼리는 직접 메시지를 주고받을 수 없어서 여기서 frameId를 지정해 넘긴다.
 importScripts(
   '/src/shared/ns.js', '/src/shared/util.js', '/src/shared/protocol.js', '/src/shared/emotions.js',
-  '/src/shared/settings.js', '/src/shared/llm.js', '/src/demo/lexicon.js', '/src/background/demo.js', '/src/background/extract.js',
+  '/src/shared/settings.js', '/src/shared/llm.js', '/src/shared/gemini.js', '/src/demo/lexicon.js', '/src/background/demo.js', '/src/background/extract.js',
   '/src/background/emotion-model.js',
 );
 
@@ -66,7 +66,7 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
       .then(() => relayToTop(tabId, { type: ZST.MSG.FRAME_CONNECTED, payload: { frameId: sender.frameId } }))
       .then(() => sendResponse({ ok: true }));
     // 채팅방에 들어오면 감정 모델을 미리 띄워 첫 답변에서 로딩 시간이 생기지 않게 한다
-    ZST.settings.get().then((s) => { if (s.mode !== 'claude') ZST.emotionModel.warm(); });
+    ZST.settings.get().then((s) => { if (!ZST.settings.llmOf(s)) ZST.emotionModel.warm(); });
     return true;
   }
 

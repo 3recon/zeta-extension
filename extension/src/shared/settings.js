@@ -6,7 +6,29 @@ ZST.settings = (() => {
     { id: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5 (빠름)' },
     { id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5 (가장 빠르고 저렴)' },
   ]);
-  const DEFAULTS = Object.freeze({ mode: 'demo', apiKey: '', model: MODELS[0].id, consent: false, consentAt: null, recallStyle: 'mix' });
+  // Gemini(D82): 이름이 바뀌어도 최신 모델을 가리키는 별칭을 기본으로 둔다. 연결 확인 뒤 이 키로 쓸 수 있는 모델로 다시 채운다.
+  const GEMINI_MODELS = Object.freeze([
+    { id: 'gemini-flash-latest', label: 'Gemini Flash 최신 (기본, 빠름)' },
+    { id: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite 최신 (가장 빠르고 저렴)' },
+  ]);
+  // apiKey·model은 Claude용(예전 설정과 호환), geminiKey·geminiModel은 Gemini용. 둘을 따로 둬서 방식을 바꿔도 키가 남는다.
+  // consentFor: 대화 전송에 동의한 곳('claude' | 'gemini'). 예전 설정(값 없음)은 Claude 동의로 본다.
+  const DEFAULTS = Object.freeze({
+    mode: 'demo', apiKey: '', model: MODELS[0].id, geminiKey: '', geminiModel: GEMINI_MODELS[0].id,
+    consent: false, consentAt: null, consentFor: null, recallStyle: 'mix',
+  });
+  const PROVIDERS = Object.freeze({
+    claude: { name: 'Claude', company: 'Anthropic' },
+    gemini: { name: 'Gemini', company: 'Google' },
+  });
+
+  // 지금 방식의 LLM 설정. 데모면 null
+  const llmOf = (s) => {
+    if (s.mode === 'claude') return { provider: 'claude', apiKey: s.apiKey, model: s.model };
+    if (s.mode === 'gemini') return { provider: 'gemini', apiKey: s.geminiKey, model: s.geminiModel };
+    return null;
+  };
+  const consentedTo = (s, provider) => !!s.consent && (s.consentFor || 'claude') === provider;
 
   async function get() {
     const v = await chrome.storage.local.get(KEY);
@@ -19,5 +41,5 @@ ZST.settings = (() => {
     return next;
   }
 
-  return { KEY, MODELS, DEFAULTS, get, set };
+  return { KEY, MODELS, GEMINI_MODELS, PROVIDERS, DEFAULTS, get, set, llmOf, consentedTo };
 })();
