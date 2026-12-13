@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>판단 기록 · 요건 v4 타임라인과 퀘스트 (2026-12-13 13:00)</title>
+<style>
+  :root { --bg:#151516; --surface:#212122; --elevated:#3e3e41; --primary:#6728ff; --accent-text:#a799ff; --danger:#f04438;
+          --text:#fff; --text-2:rgba(255,255,255,.7); --text-3:rgba(255,255,255,.5); --line:rgba(255,255,255,.05); }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:400 14px/1.6 "Pretendard Variable", Pretendard, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width:880px; margin:0 auto; padding:40px 20px 80px; }
+  h1 { font-size:20px; font-weight:600; margin:0 0 6px; }
+  h2 { font-size:18px; font-weight:600; margin:40px 0 12px; }
+  h3 { font-size:15px; font-weight:600; margin:0 0 6px; }
+  .meta { color:var(--text-3); font-size:12px; }
+  .chip { display:inline-block; height:24px; padding:2px 10px; border-radius:9999px; font-size:12px; font-weight:500; background:var(--elevated); color:var(--text-2); }
+  .chip.primary { background:var(--primary); color:#fff; }
+  .chip.warn { background:rgba(240,68,56,.15); color:#fda29b; }
+  .card { background:var(--surface); border:1px solid var(--line); border-radius:16px; padding:16px 18px; margin:10px 0; }
+  .card p { margin:6px 0 0; color:var(--text-2); }
+  .why { color:var(--text-3); font-size:13px; margin-top:6px; }
+  table { width:100%; border-collapse:collapse; background:var(--surface); border-radius:12px; overflow:hidden; }
+  th, td { text-align:left; padding:10px 12px; border-bottom:1px solid var(--line); vertical-align:top; }
+  th { color:var(--text-3); font-weight:500; font-size:12px; }
+  td { color:var(--text-2); }
+  code { font-family:ui-monospace, Consolas, monospace; font-size:12px; color:var(--accent-text); }
+</style>
+</head>
+<body>
+<main>
+  <h1>요건 v4 — 물품·밑줄을 없애고, 사건을 알아서 기록해 퀘스트로 잇는다</h1>
+  <p class="meta">2026-12-13 13:00 · 이전 기록: 202612131200(퀘스트판정근거확인) · 기준: requirement-v4.md · 브랜치: v4-timeline-quest(v3-finish에서 땀)</p>
+
+  <h2>1. 배경</h2>
+  <div class="card"><h3>사용자 결정</h3>
+    <p>실제 제타에서 써 본 사용자가 세 가지를 지적했다. ① 오른쪽 카드를 눌러 왼쪽으로 옮기는 "확정"이 무슨 뜻인지 헷갈린다. ② 그 단계 때문에 퀘스트가 "쌓인 기억에서 생긴다"는 의도대로 동작하지 않는다(확정 안 한 기억은 재료가 못 됨). ③ 물품은 필요 없다. 그래서 구조를 "채팅 → 안에서 거름 → 왼쪽 스토리 타임라인에 자동 기록 → 사건이 이어지면 오른쪽 퀘스트에 발행"으로 바꾸기로 했다. 계획은 사용자가 승인했다.</p></div>
+
+  <h2>2. 판단</h2>
+  <div class="card"><h3>D84. 자동 기록 기준: 중요도 + 다시 등장 <span class="chip primary">FR-02 · FR-03</span></h3>
+    <p>LLM이 사건마다 중요도 1~3을 매긴다. 2 이상은 바로 타임라인에 기록한다. 1은 보이지 않는 대기열에 두었다가 10턴 안에 다시 등장하면 기록하고, 아니면 버린다. 이미 기록된 사건이 다시 나오면 합친다(FR-08). 사용자가 지운 사건은 다시 기록하지 않는다. 데모 모드는 사전으로 찾은 장면을 중요도 3으로 본다.</p>
+    <p class="why">사람이 고르지 않으니 아무거나 넣으면 타임라인이 금방 지저분해진다. 모델이 판단하는 중요도와, 이야기에서 실제로 다시 나왔다는 사실을 함께 쓰면 비용 없이(같은 호출) 걸러진다. 틀린 기록은 고치기·지우기(FR-11, P0으로 올림)로 바로잡는다.</p></div>
+
+  <div class="card"><h3>D85. 저장 상태 이름은 그대로 두고 뜻만 바꾼다 <span class="chip">FR-07</span></h3>
+    <p>저장된 노드 상태 값은 v3 이름을 그대로 쓴다. <code>confirmed</code> = 타임라인에 기록됨, <code>suggested</code> = 대기열(화면에 안 보임), <code>expired</code> = 대기열에서 버림, <code>dismissed</code> = 사용자가 지움. 물품(<code>kind: 'item'</code>)은 화면·LLM 입력·퀘스트 재료에서 빼고 데이터는 남긴다.</p>
+    <p class="why">v3로 쌓은 채팅방 기록을 옮기는 코드 없이 그대로 읽을 수 있다. 사용자에게 보이는 말은 "기록됨", "지움"만 쓴다.</p></div>
+
+  <div class="card"><h3>D86. 두 패널: 왼쪽 스토리 타임라인, 오른쪽 퀘스트 <span class="chip">FR-22 · FR-25</span></h3>
+    <p>왼쪽은 탭 없이 노선도 하나다. 맨 위에 지난 이야기 카드, 아래에 추출 상태 줄을 둔다. 직접 기억하기와 고치기 카드도 왼쪽에 띄운다. 오른쪽은 이름을 "퀘스트"로 바꾸고 고정·발행·진행·나중에만 둔다. 새로 기록된 사건은 '새로 기록됨' 표시로 잠깐 강조한다.</p></div>
+
+  <div class="card"><h3>D87. 채팅 속 밑줄과 사연 툴팁을 뺀다 <span class="chip warn">FR-24 폐지</span></h3>
+    <p>밑줄은 기억 이름이 채팅에 다시 나와야 그어진다. 물건 이름은 자주 다시 나오지만 '옥상 대치' 같은 사건 이름은 거의 다시 나오지 않는다. 물품을 없애면 이 기능은 사실상 동작하지 않으므로 코드째 뺀다. 원문 보기(FR-10)와 회상 넣기(FR-06)는 타임라인 카드에 남긴다.</p></div>
+
+  <div class="card"><h3>D88. 퀘스트는 서로 다른 턴의 사건 2개 이상이 이어질 때만 <span class="chip primary">FR-25</span></h3>
+    <p>재료는 기록된 사건 2~3개이고, 처음 나온 턴이 서로 달라야 하며, 하나 이상은 해결되지 않아야 한다. 코드가 검사해 맞지 않으면 버린다. LLM 지시도 "지금 장면을 목표로 바꿔 말하지 말고, 지난 사건과 지금 이야기의 연결이나 풀리지 않은 복선을 목표로 삼으라"로 바꾼다. LLM 입력의 기억 목록에는 기록된 사건과 대기 중인 사건을 구분해 턴과 함께 넣고, 재료는 기록된 것만 쓰게 한다.</p>
+    <p class="why">사용자가 겪은 "도망치는 범인을 제압하라"는 지금 장면을 그대로 목표로 만든 퀘스트였고, 장면이 끝나면 곧바로 클리어됐다. 잊고 있던 지난 장면이 지금과 이어질 때 생기는 퀘스트가 이 확장의 재미다.</p></div>
+
+  <div class="card"><h3>D89. 클리어 카드는 재료 사건들의 감정 흐름 <span class="chip">FR-28</span></h3>
+    <p>물품의 감정 여정 대신, 재료 사건(과 그 다시 등장)을 시간순으로 최대 4단계 보여 주고 마지막에 클리어(기쁨)를 붙인다. 닫으면 해결 사건 역을 더한다. 근거 문장과 되돌리기(D83)는 그대로 둔다.</p></div>
+
+  <div class="card"><h3>D90. 데모 시나리오를 사건만으로 다시 짠다 <span class="chip">데모</span></h3>
+    <p>시연용 이야기는 사건 7개(주막·저잣거리·관아)로 둔다. 데모 퀘스트는 '장부의 주인을 밝혀라'(장부 감추기 1턴 + 외상 부인 9턴)와 '은장도의 주인을 찾아라'(사라진 여인 18턴 + 은장도 소문 27턴)이다. 데모 사전에서 물품 후보 만들기를 뺀다.</p></div>
+</main>
+</body>
+</html>
