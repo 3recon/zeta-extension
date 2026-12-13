@@ -197,32 +197,23 @@ export async function setSettings(ctx, settings) {
   await currentSW(ctx).evaluate((v) => chrome.storage.local.set({ 'zst:settings': v }), settings);
 }
 
-// 오른쪽 패널의 제안 목록과 추출 상태
+// 추출 상태(왼쪽 아래 줄)와 오른쪽 퀘스트 수, 대기열 수(화면에 안 보임, 자동화 표시)
 export function suggestState(page) {
   return page.evaluate(() => {
     const r = document.getElementById('zst-root')?.shadowRoot;
     if (!r) return null;
+    const d = document.documentElement.dataset;
     return {
       count: r.querySelector('[data-role="count"]')?.textContent,
       extract: r.querySelector('[data-role="extract"]')?.textContent,
       extractState: r.querySelector('[data-role="extract"]')?.dataset.state,
-      items: [...r.querySelectorAll('[data-role="suggest-list"] .cand')].map((li) => ({
-        id: li.dataset.nodeId,
-        kind: li.querySelector('.kind')?.textContent,
-        name: li.querySelector('.name')?.textContent,
-        emo: li.querySelector('.emo-label')?.textContent,
-        who: li.querySelector('.emo-who')?.textContent,
-        border: getComputedStyle(li).borderLeftColor,
-        borderStyle: getComputedStyle(li).borderTopStyle,
-        opacity: Number(getComputedStyle(li).opacity),
-        expire: li.querySelector('.expire')?.textContent,
-        summary: li.querySelector('.summary')?.textContent,
-      })),
+      queued: Number(d.zstQueued || 0),
+      fresh: Number(d.zstFresh || 0),
     };
   });
 }
 
-// 왼쪽 패널(사건 노선도·물품 도감)과 기억하기 카드 상태 (M4)
+// 왼쪽 패널(스토리 타임라인)과 직접 기억하기·고치기 카드 상태
 export function memoryState(page) {
   return page.evaluate(() => {
     const r = document.getElementById('zst-root')?.shadowRoot;
@@ -230,11 +221,8 @@ export function memoryState(page) {
     const txt = (el, sel) => el.querySelector(sel)?.textContent ?? null;
     const body = r.querySelector('[data-role="left-body"]');
     return {
-      tab: body.dataset.tab,
-      tabOn: r.querySelector('.tab.on')?.dataset.tab,
-      tabOnBg: r.querySelector('.tab.on') && getComputedStyle(r.querySelector('.tab.on')).backgroundColor,
-      eventsN: txt(r, '[data-role="events-n"]'),
-      itemsN: txt(r, '[data-role="items-n"]'),
+      tabs: r.querySelectorAll('.tab, .tabs').length,
+      eventsN: document.documentElement.dataset.zstEvents || '0',
       turn: r.querySelector('[data-role="turn"]').hidden ? null : txt(r, '[data-role="turn"]'),
       openOnly: r.querySelector('[data-role="open-only"]')?.getAttribute('aria-pressed') ?? null,
       seedButton: !!r.querySelector('[data-role="seed"]'),
@@ -247,26 +235,19 @@ export function memoryState(page) {
         turn: txt(li, '.place .turn'),
         cur: li.classList.contains('cur'),
         here: txt(li, '.here'),
+        fresh: txt(li, '[data-role="fresh"]'),
         state: txt(li, '.st'),
         emo: txt(li, '.emo-chip'),
+        edited: !!li.querySelector('.edited-tag'),
         border: getComputedStyle(li.querySelector('.ev')).borderLeftColor,
-        items: [...li.querySelectorAll('.itemchip')].map((c) => c.textContent),
         flash: li.classList.contains('flash'),
       })),
-      items: [...r.querySelectorAll('.mem:not(.locked)')].map((a) => ({
-        id: a.dataset.nodeId,
-        name: txt(a, '.nm'),
-        story: txt(a, '.ctx'),
-        quote: txt(a, '.quote'),
-        journey: [...a.querySelectorAll('.step')].map((st) => `${st.querySelector('.emo-chip').textContent} ${st.querySelector('.step-turn').textContent}`),
-        complete: !!a.querySelector('.complete-tag'),
-        links: [...a.querySelectorAll('.evchip')].map((c) => c.textContent),
-        flash: a.classList.contains('flash'),
-      })),
-      locked: txt(r, '.mem.locked'),
       emptyTitle: txt(body, '.empty-title'),
+      emptyDesc: txt(body, '.empty-desc'),
       draft: document.documentElement.dataset.zstDraft || '',
+      draftInLeft: !!r.querySelector('[data-side="left"] [data-role="draft"]'),
       leftText: body.textContent,
+      rightText: r.querySelector('[data-side="right"]').textContent,
     };
   });
 }

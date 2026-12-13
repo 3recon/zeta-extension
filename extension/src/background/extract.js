@@ -1,4 +1,4 @@
-// FR-02·FR-14: 답변 1개 → 기억 후보(사건·물품) 0~3개 + 화자별 감정 태그. 메시지당 추출기 호출은 1회.
+// FR-02·FR-14: 답변 1개 → 사건 0~3개(중요도 포함, v4) + 화자별 감정 태그. 메시지당 추출기 호출은 1회.
 // 데모(D22)와 Claude(D23) 결과를 같은 형식으로 고르고 검사한다(D25·D26, v3 D51).
 // 이미 있는 기억이 다시 나오면 같은 이름으로 돌려받는다. 합치기(FR-08)는 바깥 페이지 저장소가 한다.
 ZST.extractCore = (() => {
@@ -18,12 +18,14 @@ ZST.extractCore = (() => {
     ? { speaker: str(em.speaker, 40) || ZST.NARRATOR, emotion: em.emotion, intensity: ZST.EMO.clampIntensity(em.intensity) }
     : { ...fallback });
 
-  // 후보 1개 검사. 잘못된 종류·빈 이름이면 null
+  // 사건 1개 검사(v4: 사건만, D84). 다른 종류(물품 등)·빈 이름이면 null. 중요도는 1~3, 없으면 2.
   function normNode(n, i, text, fallbackEmotion) {
     if (!n) return null;
-    const kind = ZST.KIND.migrate(n.kind);
+    if (n.kind != null && ZST.KIND.migrate(n.kind) !== 'event') return null;
+    const kind = 'event';
     const name = str(n.name, 40);
-    if (!kind || !name) return null;
+    if (!name) return null;
+    const imp = Number(n.importance);
     const em = n.emotion && typeof n.emotion === 'object' ? n.emotion : { speaker: n.speaker, emotion: n.emotion, intensity: n.intensity };
     const summary = str(n.summary, 200) || name;
     return {
@@ -32,12 +34,13 @@ ZST.extractCore = (() => {
       aliases: strs(n.aliases, 40, 5).filter((a) => ZST.memKey(a) !== ZST.memKey(name)),
       summary,
       place: str(n.place, 30),
-      people: kind === 'event' ? strs(n.people, 40, 6) : [],
-      state: kind === 'event' && n.state === 'resolved' ? 'resolved' : 'open',
+      people: strs(n.people, 40, 6),
+      state: n.state === 'resolved' ? 'resolved' : 'open',
       links: strs(n.links, 40, 6),
       quote: fixQuote(n.quote, name, text).slice(0, 300),
       emotion: normEmotion(em, fallbackEmotion),
       reinject: str(n.reinject, 200) || summary,
+      importance: Number.isInteger(imp) ? Math.min(3, Math.max(1, imp)) : 2,
       order: typeof n.order === 'number' ? n.order : i,
     };
   }
@@ -57,7 +60,7 @@ ZST.extractCore = (() => {
       conds: strs(o.conds, 60, 4),
       materials: strs(o.materials, 40, 3),
       start: str(o.start, 120),
-    })).filter((o) => o && o.title && o.conds.length >= 2 && o.materials.length).slice(0, 1);
+    })).filter((o) => o && o.title && o.conds.length >= 2 && o.materials.length >= 2).slice(0, 1);
     const progress = (Array.isArray(raw.quest_progress) ? raw.quest_progress : []).map((p) => {
       if (!p) return null;
       const evidence = {};
@@ -87,8 +90,8 @@ ZST.extractCore = (() => {
       seen.add(ZST.memKey(v.name));
       nodes.push(v);
     });
-    // 강도 높은 장면 먼저, 같으면 나온 순서
-    nodes.sort((a, b) => b.emotion.intensity - a.emotion.intensity || a.order - b.order);
+    // 중요한 사건 먼저, 같으면 강도 높은 장면, 같으면 나온 순서
+    nodes.sort((a, b) => b.importance - a.importance || b.emotion.intensity - a.emotion.intensity || a.order - b.order);
     return { emotions, nodes: nodes.slice(0, MAX_NODES).map(({ order, ...n }) => n), quests: normQuests(raw, text) };
   }
 
@@ -120,11 +123,11 @@ ZST.extractCore = (() => {
   // Claude 모드에서는 사용자가 버튼을 눌렀을 때만 고른 글로 1회 호출한다.
   async function runManual(input) {
     const s = await llmSettings();
-    const fallback = () => normNode(ZST.demo.manual(input), 0, input.text, { speaker: ZST.NARRATOR, emotion: 'anticipation', intensity: 1 });
+    const fallback = () => normNode({ ...ZST.demo.manual(input), importance: 3 }, 0, input.text, { speaker: ZST.NARRATOR, emotion: 'anticipation', intensity: 1 });
     if (s) {
       const raw = await s.client.extract({ apiKey: s.apiKey, model: s.model, input, manual: true });
       const node = normalize(raw, input).nodes[0];
-      return { source: s.provider, node: node || fallback() };
+      return { source: s.provider, node: node ? { ...node, importance: 3 } : fallback() };
     }
     return { source: 'demo', node: fallback() };
   }

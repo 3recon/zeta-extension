@@ -73,7 +73,8 @@ ZST.theme = (() => {
       word-break: keep-all;
     }
     .foot-row { display: flex; align-items: center; gap: 8px; }
-    .extract { flex: 1; min-width: 0; }
+    .extract { min-width: 0; margin-bottom: 6px; font-size: 11px; color: ${t.text3}; word-break: keep-all; }
+    .extract:empty { display: none; }
     .extract[data-state="error"] { color: ${t.danger}; }
     .extract[data-state="running"] { color: ${t.text3}; }
     .link {
@@ -109,18 +110,10 @@ ZST.theme = (() => {
     .x:hover { background: ${t.elevated}; color: ${t.text}; }
     .x:focus-visible { outline: 2px solid ${t.accent}; }
 
-    /* 탭 */
-    .tabs { flex: none; display: flex; gap: 6px; padding: 10px 12px; border-bottom: 1px solid ${t.line}; }
-    .tab {
-      all: unset; cursor: pointer; height: 30px; padding: 0 14px; border-radius: ${t.radiusPill};
-      display: inline-flex; align-items: center; gap: 6px;
-      font: 600 13px/1 ${t.font}; color: ${t.text3};
-    }
-    .tab:hover { color: ${t.text2}; }
-    .tab.on { background: ${t.primary}; color: ${t.text}; }
-    .tab:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 1px; }
-    .tab .n { font-size: 11px; opacity: .8; }
-    .body[data-tab] { padding: 14px 14px 20px; }
+    /* 왼쪽 위 고정 영역: 지난 이야기·직접 기억하기·고치기 카드 (타임라인이 스크롤돼도 보인다) */
+    .lead { flex: none; max-height: 60%; overflow-y: auto; padding: 12px 14px 0; }
+    .lead:not(:has(> section:not([hidden]))) { display: none; }
+    .lead[hidden] { display: none; }
     .body::-webkit-scrollbar { width: 6px; }
     .body::-webkit-scrollbar-thumb { background: ${t.elevated}; border-radius: 3px; }
 
@@ -140,15 +133,15 @@ ZST.theme = (() => {
     .st-open { background: rgba(245, 154, 76, .14); color: #f8b77a; }
     .st-quest { background: ${t.accentSoft}; color: ${t.accentText}; }
     .st-resolved { background: rgba(52, 211, 153, .12); color: ${t.success}; }
-    .itemchip, .evchip {
+    .evchip {
       all: unset; cursor: pointer; box-sizing: border-box; max-width: 100%;
       height: 20px; padding: 0 8px; border-radius: ${t.radiusSm};
       display: inline-flex; align-items: center; gap: 4px;
       font: 500 11px/1 ${t.font}; background: ${t.elevated}; color: ${t.text2};
       white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
-    .itemchip:hover, .evchip:hover { color: ${t.text}; filter: brightness(1.15); }
-    .itemchip:focus-visible, .evchip:focus-visible { outline: 2px solid ${t.accent}; }
+    .evchip:hover { color: ${t.text}; filter: brightness(1.15); }
+    .evchip:focus-visible { outline: 2px solid ${t.accent}; }
 
     /* 사건 노선도 (FR-22) */
     .filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 12px; font-size: 12px; color: ${t.text3}; }
@@ -181,51 +174,24 @@ ZST.theme = (() => {
     .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
     .empty-note { font-size: 12px; color: ${t.muted}; padding: 10px 2px; word-break: keep-all; }
 
-    /* 물품 도감 (FR-23) */
-    .dex-head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; margin: 0 2px 12px; }
-    .dex-head b { font-size: 13px; font-weight: 600; flex: none; }
-    .dex-head span { font-size: 12px; color: ${t.text3}; text-align: right; word-break: keep-all; }
-    .mem { background: ${t.bg}; border: 1px solid ${t.line}; border-radius: ${t.radiusMd}; padding: 12px; margin-bottom: 10px; }
-    .mem.complete { border-color: rgba(52, 211, 153, .35); }
-    .mem-top { display: flex; gap: 10px; align-items: center; min-width: 0; }
-    .ico { flex: none; width: 36px; height: 36px; border-radius: 10px; display: grid; place-items: center; background: ${t.accentSoft}; color: ${t.accentText}; }
-    .ico svg { width: 18px; height: 18px; }
-    .mem-text { min-width: 0; }
-    .nm { font-size: 14px; font-weight: 600; }
-    .ctx { font-size: 12px; color: ${t.text3}; word-break: keep-all; }
-    .quote {
-      margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: ${t.surface};
-      font-size: 12px; color: ${t.text2}; word-break: keep-all;
-    }
-    .quote::before { content: "“"; }
-    .quote::after { content: "”"; }
-    .flow { display: flex; align-items: center; gap: 4px; margin-top: 10px; flex-wrap: wrap; }
-    .step { display: inline-flex; align-items: center; gap: 4px; }
-    .step-turn, .arrow { color: ${t.muted}; font-size: 11px; }
-    .complete-tag { margin-left: auto; font-size: 11px; font-weight: 600; color: ${t.success}; }
-    .links { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
-    .links-label { font-size: 11px; color: ${t.text3}; }
-    .mem.locked {
-      display: flex; align-items: center; gap: 10px; color: ${t.muted};
-      border: 1px dashed rgba(255, 255, 255, .1); background: transparent;
-    }
-    .mem.locked .ico { background: ${t.surface}; color: ${t.muted}; }
-    .locked-text { font-size: 12px; word-break: keep-all; }
+    /* 새로 기록된 사건 (FR-03) */
+    .fresh-tag { font-size: 11px; font-weight: 600; color: ${t.text}; background: ${t.primary}; border-radius: ${t.radiusPill}; padding: 1px 8px; }
+    .stop.fresh .ev { border-top-color: rgba(124, 103, 255, .55); border-right-color: rgba(124, 103, 255, .55); border-bottom-color: rgba(124, 103, 255, .55); box-shadow: 0 0 0 1px rgba(124, 103, 255, .25); animation: slide .35s ${t.ease}; }
+    .stop.fresh .pin { border-color: ${t.accent}; }
     /* 회상 넣기 (FR-06, FR-15) */
-    .ev-head, .nm-row { display: flex; align-items: center; gap: 6px; justify-content: space-between; min-width: 0; }
-    .ev-head .ev-name, .nm-row .nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ev-head { display: flex; align-items: center; gap: 6px; justify-content: space-between; min-width: 0; }
+    .ev-head .ev-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .recall-btn {
       all: unset; flex: none; cursor: pointer; height: 22px; padding: 0 8px; border-radius: ${t.radiusPill};
       display: inline-flex; align-items: center; gap: 4px;
       background: ${t.accentSoft}; color: ${t.accent}; font: 600 11px/1 ${t.font};
       opacity: .55; transition: opacity .15s ${t.ease}, filter .15s ${t.ease};
     }
-    .ev:hover .recall-btn, .mem:hover .recall-btn, .recall-btn:focus-visible { opacity: 1; }
+    .ev:hover .recall-btn, .recall-btn:focus-visible { opacity: 1; }
     .recall-btn:hover { filter: brightness(1.2); }
     .recall-btn:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 1px; }
-    .ev[draggable="true"], .mem[draggable="true"] { cursor: grab; }
+    .ev[draggable="true"] { cursor: grab; }
     .dragging { opacity: .5; }
-    .hot { box-shadow: 0 0 0 2px ${t.accent}; transition: box-shadow .15s ${t.ease}; }
     .toast {
       position: absolute; left: 12px; right: 12px; bottom: 44px; padding: 10px 12px; border-radius: ${t.radiusMd};
       background: ${t.elevated}; color: ${t.text}; font: 500 12px/1.4 ${t.font}; text-align: center;
@@ -262,7 +228,8 @@ ZST.theme = (() => {
     .q-title.fold::after { content: ' ▾'; font-size: 10px; color: ${t.muted}; }
     .quest.open .q-title.fold::after { content: ' ▴'; }
     .q-desc { font-size: 12px; color: ${t.text2}; margin-top: 6px; word-break: keep-all; }
-    .from { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+    .from { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
+    .from-label { font-size: 11px; color: ${t.text3}; }
     .conds { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
     .conds li { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: ${t.text2}; word-break: keep-all; cursor: pointer; border-radius: 6px; }
     .conds li:hover { color: ${t.text}; }
@@ -296,8 +263,7 @@ ZST.theme = (() => {
     .jstep .d { width: 28px; height: 28px; border-radius: 50%; background: ${t.surface}; border: 3px solid var(--emo); display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--emo); }
     .jstep b { font-size: 12px; color: var(--emo); }
     .jstep span { font-size: 11px; color: ${t.text3}; word-break: keep-all; }
-    .clear .reward { margin: 18px 0; padding: 12px; border-radius: 12px; background: ${t.bg}; font-size: 13px; color: ${t.text2}; display: flex; gap: 10px; align-items: center; text-align: left; }
-    .clear .reward b { color: ${t.text}; }
+    .clear .clear-from { margin: 16px 0 12px; font-size: 12px; color: ${t.text2}; word-break: keep-all; }
     .clear .proof { list-style: none; margin: 0 0 14px; padding: 10px 12px; border-radius: 12px; background: ${t.bg}; text-align: left; display: flex; flex-direction: column; gap: 8px; }
     .clear .proof li { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
     .clear .proof b { color: ${t.text}; font-weight: 600; }
@@ -313,7 +279,7 @@ ZST.theme = (() => {
       all: unset; cursor: pointer; width: 22px; height: 22px; border-radius: ${t.radiusPill}; display: inline-grid; place-items: center;
       color: ${t.text3}; opacity: .55; transition: opacity .15s ${t.ease}, background .15s ${t.ease};
     }
-    .ev:hover .src-btn, .mem:hover .src-btn, .src-btn:focus-visible, .ev:hover .edit-btn, .mem:hover .edit-btn, .edit-btn:focus-visible { opacity: 1; }
+    .ev:hover .src-btn, .src-btn:focus-visible, .ev:hover .edit-btn, .edit-btn:focus-visible { opacity: 1; }
     .src-btn:hover, .edit-btn:hover { background: ${t.elevated}; color: ${t.text}; }
     .src-btn:focus-visible, .edit-btn:focus-visible { outline: 2px solid ${t.accent}; outline-offset: 1px; }
     .srcpop {
@@ -334,34 +300,7 @@ ZST.theme = (() => {
       100% { box-shadow: 0 0 0 2px transparent; }
     }
 
-    /* 새 기억 후보 (FR-03) */
-    .cand {
-      padding: 12px; border-radius: ${t.radiusMd}; cursor: pointer;
-      background: ${t.bg}; border: 1px dashed rgba(255, 255, 255, .1);
-      border-left: 3px solid var(--emo);
-      opacity: .6; transition: opacity .15s ${t.ease};
-    }
-    .cand:hover, .cand:focus-visible { opacity: .95; outline: none; }
-    .cand:focus-visible { box-shadow: 0 0 0 2px ${t.accent}; }
-    .cand-top { display: flex; align-items: center; gap: 6px; min-width: 0; }
-    .kind {
-      flex: none; height: 20px; padding: 0 8px; border-radius: ${t.radiusPill};
-      display: inline-flex; align-items: center;
-      background: ${t.elevated}; color: ${t.text2}; font-size: 10px; font-weight: 500;
-    }
-    .name { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .turn { flex: none; font-size: 10px; color: ${t.text3}; }
-    .emo { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: ${t.text2}; }
-    .emo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--emo); }
-    .emo-who { color: ${t.text3}; }
-    .summary {
-      margin-top: 4px; font-size: 12px; color: ${t.text3}; word-break: keep-all;
-      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
-    }
-    .cand-foot { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 8px; }
-    .expire { font-size: 10px; color: ${t.muted}; }
-
-    /* 기억하기 확인 카드 (FR-04) */
+    /* 직접 기억하기 확인 카드 (FR-04) */
     .draft {
       margin-bottom: 12px; padding: 12px; border-radius: ${t.radiusMd};
       background: linear-gradient(160deg, rgba(103, 40, 255, .2), rgba(103, 40, 255, .04) 60%), ${t.bg};
@@ -400,7 +339,6 @@ ZST.theme = (() => {
 
     /* M8: 고치기·지우기 (FR-11) */
     .edited-tag { flex: none; height: 18px; padding: 0 6px; border-radius: ${t.radiusPill}; display: inline-flex; align-items: center; background: ${t.elevated}; color: ${t.text3}; font-size: 10px; font-weight: 600; }
-    .kind-tag { height: 20px; padding: 0 8px; border-radius: ${t.radiusPill}; display: inline-flex; align-items: center; background: ${t.accentSoft}; color: ${t.accentText}; font-size: 11px; font-weight: 600; margin-right: auto; }
     .edit-note { font-size: 11px; color: ${t.text3}; word-break: keep-all; }
     .acts .grow { flex: 1; }
     .btn.danger { color: ${t.danger}; }
@@ -427,7 +365,7 @@ ZST.theme = (() => {
     .rs-row[aria-checked="true"] .sw { background: ${t.primary}; }
     .rs-row[aria-checked="true"] .sw::after { transform: translateX(12px); }
     .room-off { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px 16px; text-align: center; }
-    .room-off[hidden], .room-settings[hidden], .tabs[hidden], .body[hidden] { display: none; }
+    .room-off[hidden], .room-settings[hidden], .body[hidden] { display: none; }
 
     /* M8: 지난 이야기 (FR-29) */
     .recap {
@@ -471,14 +409,10 @@ ZST.theme = (() => {
       .head { padding: 0 8px 0 12px; gap: 6px; }
       [data-role="status-text"] { display: none; }
       [data-role="status"] { padding: 0 8px; }
-      .tabs { padding: 8px; }
-      .tab { padding: 0 10px; }
-      .body, .body[data-tab] { padding: 12px 10px 16px; }
-      .dex-head span, .filter > span { display: none; }
+      .body { padding: 12px 10px 16px; }
+      .lead { padding: 10px 10px 0; }
+      .filter > span { display: none; }
       .filter { justify-content: flex-end; }
-      .ico { width: 28px; height: 28px; border-radius: 8px; }
-      .ico svg { width: 15px; height: 15px; }
-      .mem { padding: 10px; }
     }
   `;
 

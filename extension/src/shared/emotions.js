@@ -16,7 +16,7 @@ ZST.EMO = Object.freeze({
   clampIntensity: (n) => Math.min(3, Math.max(1, Math.round(Number(n) || 1))),
 });
 
-// v3 기억 종류(FR-02): 사건·물품 2종. 장소·인물은 따로 노드로 만들지 않는다.
+// 기억 종류(FR-02): v4는 사건만 만든다(D84). item(물품)은 v3에서 저장된 기록을 읽기 위해서만 남긴다(화면·추출·퀘스트에서 뺀다).
 // M3까지 저장된 사물(object)은 물품으로 읽고, 장소(place)·인물(person)은 버린다(ZST.KIND.migrate).
 ZST.KIND = Object.freeze({
   keys: ['event', 'item'],

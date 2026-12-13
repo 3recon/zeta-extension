@@ -1,14 +1,18 @@
 // FR-07: 채팅방별 저장. chrome.storage.local 의 zst:room:<채팅방 UUID>
 // 가상 스크롤로 예전 메시지는 DOM에서 사라지므로 본문을 함께 저장한다.
 // 레코드: { v, roomId, turns, messages[], nodes[], updatedAt }
-// 노드(v3 기억, FR-02): 사건·물품. appearances = 등장할 때마다의 턴·감정·장소·원문(감정 여정, FR-08·FR-23).
-//   status: suggested(후보) → confirmed(확정) | dismissed(넘김) | expired(5턴 무시로 사라짐, 다시 나오면 다시 후보)
+// 노드(FR-02): v4는 사건만 쓴다. v3에서 저장된 물품(kind: item)은 데이터만 남기고 화면·추출·퀘스트에서 뺀다(D85).
+//   appearances = 등장할 때마다의 턴·감정·장소·원문(다시 등장, FR-08).
+//   status(값 이름은 v3 그대로, 뜻은 v4, D85):
+//     confirmed = 스토리 타임라인에 기록됨 · suggested = 대기열(화면에 안 보임, 중요도 1)
+//     expired = 대기열에서 10턴 동안 다시 나오지 않아 버림 · dismissed = 사용자가 지움(다시 기록하지 않음)
 ZST.store = (() => {
   const VERSION = 3;
   const MAX_MESSAGES = 300;
   const MAX_TEXT = 2000;
   const MAX_SEGMENT = 600;
-  const EXPIRE_TURNS = 5; // FR-03: 이만큼 턴이 지나도록 그대로면 후보가 사라진다
+  const QUEUE_TURNS = 10; // FR-03: 대기열의 사건이 이만큼 턴 안에 다시 나오지 않으면 버린다
+  const RECORD_MIN = 2; // FR-03: 이 중요도 이상이면 바로 기록한다
   const keyOf = (roomId) => `zst:room:${roomId}`;
   let chain = Promise.resolve(); // 저장을 한 줄로 세워 동시 쓰기 충돌을 막는다
 
@@ -16,8 +20,12 @@ ZST.store = (() => {
   const now = () => new Date().toISOString();
   const usage = (k, n) => { if (ZST.usage) ZST.usage.bump(k, n); };
   // FR-12 채팅방별 켜기·끄기
-  const SETTINGS = Object.freeze({ enabled: true, autoCandidates: true, underline: true, quests: true });
-  const settingsOf = (room) => ({ ...SETTINGS, ...(room.settings || {}) });
+  const SETTINGS = Object.freeze({ enabled: true, autoRecord: true, quests: true });
+  const settingsOf = (room) => {
+    const s = room.settings || {};
+    const pick = (k, old) => (typeof s[k] === 'boolean' ? s[k] : typeof s[old] === 'boolean' ? s[old] : SETTINGS[k]);
+    return { enabled: pick('enabled'), autoRecord: pick('autoRecord', 'autoCandidates'), quests: pick('quests') }; // v3 autoCandidates → autoRecord
+  };
   const RECAP_MS = 6 * 3600 * 1000; // FR-29: 이만큼 지나 다시 들어오면 지난 이야기
   const uniq = (arr) => {
     const seen = new Set();
@@ -62,21 +70,29 @@ ZST.store = (() => {
     return room;
   };
 
-  // 이름·별칭이 같은 노드 (FR-08)
+  const isEvent = (n) => n.kind === 'event';
+  // 이름·별칭이 같은 사건 (FR-08). v3 물품은 찾지 않는다.
   const findNode = (room, name, aliases = []) => {
     const keys = new Set([name, ...aliases].map(ZST.memKey).filter(Boolean));
-    return room.nodes.find((n) => [n.name, ...(n.aliases || [])].some((x) => keys.has(ZST.memKey(x))));
+    return room.nodes.find((n) => isEvent(n) && [n.name, ...(n.aliases || [])].some((x) => keys.has(ZST.memKey(x))));
+  };
+  // 같은 이름의 v3 물품과 ID가 겹치지 않게 한다
+  const pushNode = (room, n) => {
+    if (room.nodes.some((x) => x.id === n.id)) n.id = `${n.id}-e`;
+    room.nodes.push(n);
+    return n;
   };
 
   const newNode = (roomId, v, app, extra) => refresh({
     id: `n-${ZST.hash(`${roomId}|${ZST.memKey(v.name)}`)}`,
-    kind: v.kind,
+    kind: 'event',
     name: v.name,
     aliases: uniq(v.aliases || []).filter((a) => ZST.memKey(a) !== ZST.memKey(v.name)),
     summary: v.summary || v.name,
-    place: v.kind === 'event' ? v.place || '' : '',
-    people: v.kind === 'event' ? uniq(v.people || []) : [],
-    state: v.kind === 'event' && ZST.EVENT_STATE.isKey(v.state) ? v.state : 'open',
+    place: v.place || '',
+    people: uniq(v.people || []),
+    state: ZST.EVENT_STATE.isKey(v.state) ? v.state : 'open',
+    importance: v.importance || RECORD_MIN,
     links: uniq(v.links || []),
     quote: v.quote || '',
     reinject: v.reinject || v.summary || v.name,
@@ -85,7 +101,6 @@ ZST.store = (() => {
     sourceId: app.sourceId,
     sourceHash: app.sourceHash,
     suggestedTurn: app.turn,
-    complete: false,
     createdAt: now(),
     ...extra,
   });
@@ -99,26 +114,36 @@ ZST.store = (() => {
     n.aliases = uniq([...n.aliases, ...(v.aliases || []), ...(ZST.memKey(v.name) !== ZST.memKey(n.name) ? [v.name] : [])])
       .filter((a) => ZST.memKey(a) !== ZST.memKey(n.name));
     n.links = uniq([...n.links, ...(v.links || [])]);
-    if (n.kind === 'event') {
-      n.people = uniq([...n.people, ...(v.people || [])]);
-      if (!n.place && v.place && !edited.place) n.place = v.place;
-      if (v.state === 'resolved' && !edited.state) n.state = 'resolved';
-    }
+    n.people = uniq([...n.people, ...(v.people || [])]);
+    if (!n.place && v.place && !edited.place) n.place = v.place;
+    if (v.state === 'resolved' && !edited.state) n.state = 'resolved';
+    if (v.importance > (n.importance || 0)) n.importance = v.importance;
     if (v.summary && !edited.summary) n.summary = v.summary;
     if (!n.quote && v.quote) n.quote = v.quote;
     if (!n.reinject && v.reinject) n.reinject = v.reinject;
     return refresh(n);
   };
 
-  // FR-03: 5턴 동안 그대로인 후보는 사라진다
+  // FR-03: 대기열에서 10턴 동안 다시 나오지 않은 사건은 버린다
   const expire = (room) => {
     room.nodes.forEach((n) => {
-      if (n.status === 'suggested' && room.turns - n.suggestedTurn >= EXPIRE_TURNS) {
+      if (isEvent(n) && n.status === 'suggested' && room.turns - n.suggestedTurn >= QUEUE_TURNS) {
         n.status = 'expired';
         n.expiredAt = now();
-        usage('cand_expired');
+        usage('queue_dropped');
       }
     });
+  };
+
+  // 타임라인에 기록한다(FR-03). how: auto(중요도) | promoted(대기열에서 다시 등장) | manual | seed | quest
+  const record = (n, turn, how) => {
+    n.status = 'confirmed';
+    n.recordedTurn = turn;
+    n.recordedBy = how;
+    n.confirmedAt = n.confirmedAt || now();
+    if (how === 'auto') usage('auto_recorded');
+    if (how === 'promoted') usage('queue_promoted');
+    return n;
   };
 
   // 지금 위치: 확정된 마지막 사건의 장소(없으면 그 앞 사건의 장소)
@@ -128,11 +153,11 @@ ZST.store = (() => {
     return '';
   };
 
-  // 추출기에 줄 '이미 있는 기억' (넘긴 것은 빼서 다시 고르지 않게 한다)
+  // 추출기에 줄 '이미 있는 기억': 기록된 사건 + 대기열(pending). 퀘스트 재료는 기록된 것만 쓰게 한다(D88).
   const memoryOf = (room) => room.nodes
-    .filter((n) => n.status !== 'dismissed')
+    .filter((n) => isEvent(n) && (n.status === 'confirmed' || n.status === 'suggested'))
     .sort((a, b) => a.lastTurn - b.lastTurn)
-    .map((n) => ({ kind: n.kind, name: n.name, aliases: n.aliases, state: n.state, place: n.place, summary: n.summary }));
+    .map((n) => ({ name: n.name, aliases: n.aliases, state: n.state, place: n.place, summary: n.summary, turn: n.turn, pending: n.status === 'suggested' }));
 
   // 추출기에 줄 '열린 퀘스트' (FR-25·FR-26, Claude 모드)
   const questsOf = (room) => room.quests.filter(ZST.quests.isOpen).map((q) => ({
@@ -145,22 +170,7 @@ ZST.store = (() => {
     ? msg.segments.map((x) => (x.speaker ? `${x.speaker}: ${x.text}` : x.text)).join('\n')
     : msg.text);
 
-  // 퀘스트 클리어 (FR-28): 재료 물품의 감정 여정에 마지막 단계(해결의 기쁨)를 더한다. 같은 턴에 이미 등장했으면 그 기록을 둔다.
-  const onCleared = (room, ids) => (ids || []).forEach((qid) => {
-    const q = room.quests.find((x) => x.id === qid);
-    if (!q) return;
-    const place = (q.resolve && q.resolve.place) || placeOf(room);
-    room.nodes.filter((n) => q.materials.includes(n.id) && n.kind === 'item').forEach((n) => {
-      if (n.appearances.some((a) => a.turn === q.clearedTurn)) return;
-      n.appearances.push(appearanceOf({
-        turn: q.clearedTurn, place, quote: (q.resolve && q.resolve.name) || q.title, sourceId: `quest-${q.id}`,
-        emotion: { speaker: ZST.NARRATOR, emotion: 'joy', intensity: 2 },
-      }));
-      refresh(n);
-    });
-  });
-
-  // 데모 퀘스트 제안: Claude 모드에서는 추출 응답이 제안한다
+  // 데모 퀘스트 발행: LLM 모드에서는 추출 응답이 발행한다
   const demoOffer = (room) => {
     if (ZST.isLlmSource(room.lastSource) || !settingsOf(room).quests) return null;
     const q = ZST.quests.demoOffer(room);
@@ -188,7 +198,7 @@ ZST.store = (() => {
     return p;
   };
 
-  const record = (m, role, turn) => ({
+  const msgRecord = (m, role, turn) => ({
     id: m.id,
     key: m.key,
     role,
@@ -202,14 +212,16 @@ ZST.store = (() => {
   // 같은 메시지 찾기: ID 또는 본문 해시 (임시 키 local-reply-N은 세션마다 다시 쓰이므로 비교하지 않는다)
   const findIdx = (room, m) => room.messages.findIndex((x) => x.id === m.id || x.hash === m.hash);
 
-  // 다시 생성된 답변에서 온 등장 기록을 뺀다. 그 답변에서만 나온 후보는 지운다(확정·넘긴 것은 둔다).
+  // 다시 생성된 답변에서 온 등장 기록을 뺀다. 그 답변에서만 나온 자동 기록은 지운다.
+  // 지운 사건(다시 기록하지 않게), 직접 기억한 것, 손으로 고친 것, 퀘스트 재료는 둔다.
   const dropSource = (room, old) => {
     const fromOld = (a) => a.sourceId === old.id || a.sourceHash === old.hash;
+    const inQuest = new Set(room.quests.flatMap((q) => q.materials));
     room.nodes = room.nodes.filter((n) => {
       if (!n.appearances.some(fromOld)) return true;
       const rest = n.appearances.filter((a) => !fromOld(a));
       if (rest.length) { n.appearances = rest; refresh(n); return true; }
-      return n.status === 'confirmed' || n.status === 'dismissed';
+      return n.status === 'dismissed' || n.manual || (n.edited && Object.keys(n.edited).length > 0) || inQuest.has(n.id);
     });
   };
 
@@ -223,7 +235,7 @@ ZST.store = (() => {
       const i = room.messages.findIndex((x) => x.role === 'ai' && x.hash === prevHash);
       if (i >= 0) {
         const old = room.messages[i];
-        room.messages[i] = { ...old, ...record(ai, 'ai', old.turn), regeneratedAt: now() };
+        room.messages[i] = { ...old, ...msgRecord(ai, 'ai', old.turn), regeneratedAt: now() };
         delete room.messages[i].emotions;
         delete room.messages[i].extract;
         dropSource(room, old);
@@ -234,8 +246,8 @@ ZST.store = (() => {
 
     if (!updated && findIdx(room, ai) < 0) {
       const turn = ++room.turns;
-      if (user && findIdx(room, user) < 0) { room.messages.push(record(user, 'user', turn)); added++; }
-      target = record(ai, 'ai', turn);
+      if (user && findIdx(room, user) < 0) { room.messages.push(msgRecord(user, 'user', turn)); added++; }
+      target = msgRecord(ai, 'ai', turn);
       room.messages.push(target);
       added++;
       expire(room);
@@ -263,34 +275,38 @@ ZST.store = (() => {
     const room = await getRoom(roomId);
     const msg = room.messages.find((x) => x.id === aiId && x.hash === hash);
     if (!msg) return { applied: false, view: view(room) };
+    const t0 = performance.now(); // 성능 요건: 사건 200개에서 답변 하나 반영 20ms (저장소 읽기·쓰기 제외)
     msg.extract = result.ok
       ? { status: 'done', source: result.source, model: result.model || null, at: now() }
       : { status: 'error', code: result.code, error: result.error, at: now() };
-    const merged = [];
+    const merged = [], recorded = [];
     let cleared = [], offered = null;
     const opts = settingsOf(room);
     if (result.ok) {
       room.lastSource = result.source;
       msg.emotions = result.emotions;
+      // FR-03 자동 기록: 중요도 2 이상은 바로, 1은 대기열. 대기열·버린 사건이 다시 나오면 기록한다. 지운 사건은 다시 기록하지 않는다.
       result.nodes.forEach((v) => {
+        if (v.kind && v.kind !== 'event') return;
         const app = appearanceOf({ turn: msg.turn, emotion: v.emotion, place: v.place, quote: v.quote, sourceId: msg.id, sourceHash: msg.hash });
         const ex = findNode(room, v.name, v.aliases);
         if (!ex) {
-          if (!opts.autoCandidates) return; // 자동 후보를 끈 방: 이미 있는 기억만 이어 붙인다
-          room.nodes.push(newNode(roomId, v, app, { status: 'suggested', source: result.source }));
-          usage('cand_created');
+          if (!opts.autoRecord) return; // 자동 기록을 끈 방: 이미 기록된 사건만 이어 붙인다
+          const n = pushNode(room, newNode(roomId, v, app, { status: 'suggested', suggestedTurn: msg.turn, source: result.source }));
+          if ((v.importance || RECORD_MIN) >= RECORD_MIN) recorded.push(record(n, msg.turn, 'auto').id);
+          else usage('queued');
           return;
         }
-        if (ex.status === 'dismissed') return; // 넘긴 후보는 다시 제안하지 않는다
-        if (ex.status === 'expired' && !opts.autoCandidates) return; // 자동 후보를 끈 방에서는 사라진 후보도 되살리지 않는다
+        if (ex.status === 'dismissed') return;
+        if (ex.status !== 'confirmed' && !opts.autoRecord) return;
+        const wasRecorded = ex.status === 'confirmed';
         mergeInto(ex, v, app);
-        if (ex.status === 'expired' || ex.status === 'suggested') { ex.status = 'suggested'; ex.suggestedTurn = msg.turn; }
-        if (ex.status === 'confirmed') merged.push(ex.id);
+        if (wasRecorded) merged.push(ex.id);
+        else recorded.push(record(ex, msg.turn, 'promoted').id);
       });
       // FR-26 진행 판정 → FR-25 제안 (같은 답변에서 제안된 퀘스트는 다음 답변부터 판정)
       const qs = result.quests || {};
       cleared = ZST.quests.judge(room, { text: judgeText(msg), turn: msg.turn, progress: ZST.isLlmSource(result.source) ? qs.progress || [] : null });
-      onCleared(room, cleared);
       if (cleared.length) usage('quest_cleared', cleared.length);
       if (ZST.isLlmSource(result.source)) {
         offered = opts.quests ? (qs.offers || []).map((o) => ZST.quests.offer(room, o, result.source)).find(Boolean) || null : null;
@@ -299,26 +315,12 @@ ZST.store = (() => {
         offered = demoOffer(room);
       }
     }
+    const ms = performance.now() - t0;
     await save(room);
-    return { applied: true, merged, cleared, offered: offered && offered.id, view: view(room) };
+    return { applied: true, merged, recorded, cleared, offered: offered && offered.id, ms, view: view(room) };
   }
 
   const setExtraction = (roomId, ref, result) => serial(() => applyExtraction(roomId, ref, result));
-
-  // 후보 확정·넘기기 (FR-03)
-  const setStatus = (roomId, id, status) => serial(async () => {
-    const room = await getRoom(roomId);
-    const n = room.nodes.find((x) => x.id === id);
-    if (n && n.status !== 'confirmed') {
-      n.status = status;
-      if (status === 'confirmed') { n.confirmedAt = now(); usage('cand_confirmed'); demoOffer(room); }
-      if (status === 'dismissed') { n.dismissedAt = now(); usage('cand_dismissed'); }
-      await save(room);
-    }
-    return view(room);
-  });
-  const confirm = (roomId, id) => setStatus(roomId, id, 'confirmed');
-  const dismiss = (roomId, id) => setStatus(roomId, id, 'dismissed');
 
   // 회상 넣기 사용 기록 (FR-06·FR-19): 몇 번, 마지막으로 몇 턴에 대화에 다시 엮었는지
   const noteRecall = (roomId, id) => serial(async () => {
@@ -333,7 +335,7 @@ ZST.store = (() => {
     return { recalls: n ? n.recalls : 0 };
   });
 
-  // FR-04: 사용자가 확인한 초안을 바로 확정 기억으로 저장한다. 같은 이름이 있으면 그 기억에 합친다.
+  // FR-04: 사용자가 확인한 초안을 바로 타임라인에 기록한다. 같은 이름이 있으면 그 사건에 합친다(지웠던 사건이면 다시 기록).
   // ref: { id, hash } 고른 글이 있던 메시지. 저장된 메시지면 그 턴, 아니면 지금 턴.
   const addManual = (roomId, draft, ref = {}) => serial(async () => {
     const room = await getRoom(roomId);
@@ -343,11 +345,11 @@ ZST.store = (() => {
     let n = findNode(room, draft.name, draft.aliases);
     if (n) {
       mergeInto(n, draft, app);
-      n.status = 'confirmed';
-      n.confirmedAt = n.confirmedAt || now();
+      n.manual = true;
+      record(n, turn, 'manual');
     } else {
-      n = newNode(roomId, draft, app, { status: 'confirmed', confirmedAt: now(), source: 'manual', manual: true });
-      room.nodes.push(n);
+      n = pushNode(room, newNode(roomId, { ...draft, importance: 3 }, app, { source: 'manual', manual: true }));
+      record(n, turn, 'manual');
     }
     usage('manual_added');
     demoOffer(room);
@@ -355,22 +357,19 @@ ZST.store = (() => {
     return { id: n.id, view: view(room) };
   });
 
-  // 시연용 이야기 불러오기 (D53): 확정 기억이 없는 방에만 채운다
+  // 시연용 이야기 불러오기 (D53, D90): 기록된 사건이 없는 방에만 채운다
   const seedDemo = (roomId) => serial(async () => {
     const room = await getRoom(roomId);
     const S = ZST.DEMO_SEED;
-    if (room.nodes.some((n) => n.status === 'confirmed')) return { ok: false, view: view(room) };
-    const add = (v, apps) => {
-      const ex = findNode(room, v.name, v.aliases);
-      if (ex) room.nodes.splice(room.nodes.indexOf(ex), 1); // 같은 이름의 후보는 시연용 기억으로 바꾼다
-      const n = newNode(roomId, v, apps[0], { status: 'confirmed', confirmedAt: now(), source: 'seed' });
-      n.appearances = apps;
-      room.nodes.push(refresh(n));
-    };
-    S.events.forEach((e) => add({ kind: 'event', ...e }, [appearanceOf({ ...e, sourceId: `seed-${e.turn}` })]));
-    S.items.forEach((it) => add({ kind: 'item', ...it, emotion: it.appearances[0].emotion }, it.appearances.map((a) => appearanceOf({ ...a, sourceId: `seed-${a.turn}` }))));
+    if (room.nodes.some((n) => isEvent(n) && n.status === 'confirmed')) return { ok: false, view: view(room) };
+    S.events.forEach((e) => {
+      const ex = findNode(room, e.name);
+      if (ex) room.nodes.splice(room.nodes.indexOf(ex), 1); // 같은 이름의 대기 사건은 시연용 사건으로 바꾼다
+      const n = pushNode(room, newNode(roomId, { ...e, importance: 3 }, appearanceOf({ ...e, sourceId: `seed-${e.turn}` }), { source: 'seed' }));
+      record(n, e.turn, 'seed');
+    });
     room.turns = Math.max(room.turns, S.turn);
-    ZST.quests.demoOffer(room); // 쌓인 기억(장부 + 외상 부인)에서 첫 퀘스트가 생긴다
+    ZST.quests.demoOffer(room); // 이어지는 사건(장부 감추기 + 외상 부인)에서 첫 퀘스트가 발행된다
     await save(room);
     return { ok: true, view: view(room) };
   });
@@ -379,7 +378,7 @@ ZST.store = (() => {
   const questAct = (action) => (roomId, id, arg) => serial(async () => {
     const room = await getRoom(roomId);
     const r = ZST.quests[action](room, id, arg);
-    if (r.cleared) { onCleared(room, [id]); usage('quest_cleared'); }
+    if (r.cleared) usage('quest_cleared');
     if (r.ok) {
       const k = { accept: 'quest_accepted', later: 'quest_later', decline: 'quest_declined', abandon: 'quest_abandoned' }[action];
       if (k) usage(k);
@@ -394,17 +393,11 @@ ZST.store = (() => {
   const starQuest = questAct('star');
   const toggleCond = questAct('toggle');
 
-  // 클리어 되돌리기(D83): onCleared가 재료 물품에 더한 '해결' 등장 기록도 지운다
+  // 클리어 되돌리기(D83)
   const reopenQuest = (roomId, id) => serial(async () => {
     const room = await getRoom(roomId);
     const r = ZST.quests.reopen(room, id);
     if (r.ok) {
-      const q = room.quests.find((x) => x.id === id);
-      room.nodes.filter((n) => q.materials.includes(n.id) && n.kind === 'item').forEach((n) => {
-        const before = n.appearances.length;
-        n.appearances = n.appearances.filter((a) => a.sourceId !== `quest-${id}`);
-        if (n.appearances.length !== before) refresh(n);
-      });
       usage('quest_reopened');
       await save(room);
     }
@@ -412,20 +405,17 @@ ZST.store = (() => {
   });
   const markQuestStart = questAct('markStart');
 
-  // 클리어 카드를 닫으면: 재료 물품에 '이야기 완성', 노선도에 해결 사건 역을 더한다
+  // 클리어 카드를 닫으면: 타임라인에 해결 사건 역을 더한다(FR-28)
   const finishQuest = (roomId, id) => serial(async () => {
     const room = await getRoom(roomId);
     const q = room.quests.find((x) => x.id === id);
     if (!q || q.status !== 'cleared' || q.finished) return { ok: false, view: view(room) };
     q.finished = true;
-    const card = ZST.quests.clearCard(room, q);
-    room.nodes.filter((n) => q.materials.includes(n.id) && n.kind === 'item').forEach((n) => { n.complete = true; n.completedTurn = q.clearedTurn; });
     const r = q.resolve || {};
     const name = r.name || q.title;
     let ev = findNode(room, name);
-    if (ev && ev.kind === 'event' && ev.status !== 'dismissed') {
-      ev.status = 'confirmed';
-      ev.confirmedAt = ev.confirmedAt || now();
+    if (ev && ev.status !== 'dismissed') {
+      if (ev.status !== 'confirmed') record(ev, q.clearedTurn, 'quest');
       ev.state = 'resolved';
       ev.links = uniq([...ev.links, ...q.materialNames]);
     } else {
@@ -434,12 +424,12 @@ ZST.store = (() => {
         state: 'resolved', links: q.materialNames, quote: '', reinject: r.summary || q.title,
         emotion: { speaker: ZST.NARRATOR, emotion: 'joy', intensity: 2 },
       };
-      ev = newNode(roomId, v, appearanceOf({ turn: q.clearedTurn, emotion: v.emotion, place: v.place, sourceId: `quest-${q.id}` }), { status: 'confirmed', confirmedAt: now(), source: 'quest' });
-      room.nodes.push(ev);
+      ev = pushNode(room, newNode(roomId, { ...v, importance: 3 }, appearanceOf({ turn: q.clearedTurn, emotion: v.emotion, place: v.place, sourceId: `quest-${q.id}` }), { source: 'quest' }));
+      record(ev, q.clearedTurn, 'quest');
     }
     q.resolvedNodeId = ev.id;
     await save(room);
-    return { ok: true, itemId: card.item && card.item.id, eventId: ev.id, view: view(room) };
+    return { ok: true, eventId: ev.id, view: view(room) };
   });
 
   // ── 편집·삭제 (FR-11) ─────────────────────────────────
@@ -458,8 +448,8 @@ ZST.store = (() => {
       edited.name = true;
     }
     if (patch.summary != null && ZST.norm(patch.summary) && ZST.norm(patch.summary) !== n.summary) { n.summary = ZST.norm(patch.summary); n.reinject = n.summary; edited.summary = true; }
-    if (n.kind === 'event' && patch.place != null && ZST.norm(patch.place) !== n.place) { n.place = ZST.norm(patch.place); edited.place = true; }
-    if (n.kind === 'event' && ZST.EVENT_STATE.isKey(patch.state) && patch.state !== n.state) { n.state = patch.state; edited.state = true; }
+    if (patch.place != null && ZST.norm(patch.place) !== n.place) { n.place = ZST.norm(patch.place); edited.place = true; }
+    if (ZST.EVENT_STATE.isKey(patch.state) && patch.state !== n.state) { n.state = patch.state; edited.state = true; }
     if (ZST.EMO.isKey(patch.emotion)) {
       const last = n.appearances[n.appearances.length - 1];
       const em = { ...last.emotion, emotion: patch.emotion, intensity: ZST.EMO.clampIntensity(patch.intensity || last.emotion.intensity) };
@@ -472,11 +462,12 @@ ZST.store = (() => {
     return { ok: true, id: n.id, view: view(room) };
   });
 
-  // 지우기: 노선도·도감에서 빼고 다시 제안하지 않는다(넘김과 같은 상태)
+  // 지우기: 타임라인에서 빼고 다시 기록하지 않는다(FR-11)
   const deleteNode = (roomId, id) => serial(async () => {
     const room = await getRoom(roomId);
     const n = room.nodes.find((x) => x.id === id);
     if (!n) return { ok: false, view: view(room) };
+    if (n.status !== 'dismissed') usage(n.manual ? 'manual_deleted' : 'auto_deleted');
     n.status = 'dismissed';
     n.deletedAt = now();
     await save(room);
@@ -539,20 +530,16 @@ ZST.store = (() => {
   }
 
   // ── 화면용 ────────────────────────────────────────────
-  // 패널이 그릴 것: 후보(최근 제안 먼저, 같으면 강도 높은 것), 확정 사건(시간순), 확정 물품(처음 나온 순)
+  // 패널이 그릴 것: 타임라인에 기록된 사건(시간순). 대기열은 수만 센다(화면에 안 보임).
   const byTurn = (a, b) => a.turn - b.turn || String(a.createdAt).localeCompare(String(b.createdAt));
   function view(room) {
-    const confirmed = room.nodes.filter((n) => n.status === 'confirmed');
+    const events = room.nodes.filter(isEvent);
     return {
       turn: room.turns,
       aiCount: room.messages.filter((x) => x.role === 'ai').length,
       place: placeOf(room),
-      expireTurns: EXPIRE_TURNS,
-      suggested: room.nodes
-        .filter((n) => n.status === 'suggested')
-        .sort((a, b) => b.suggestedTurn - a.suggestedTurn || b.emotion.intensity - a.emotion.intensity),
-      events: confirmed.filter((n) => n.kind === 'event').sort(byTurn),
-      items: confirmed.filter((n) => n.kind === 'item').sort(byTurn),
+      events: events.filter((n) => n.status === 'confirmed').sort(byTurn),
+      queued: events.filter((n) => n.status === 'suggested').length,
       quests: questView(room),
       settings: settingsOf(room),
     };
@@ -586,8 +573,8 @@ ZST.store = (() => {
   }
 
   return {
-    getRoom, addExchange, setExtraction, confirm, dismiss, noteRecall, addManual,
+    getRoom, addExchange, setExtraction, noteRecall, addManual,
     sourceOf, sourceTarget, editNode, deleteNode, setRoomSetting, visit, settingsOf,
-    acceptQuest, laterQuest, declineQuest, abandonQuest, starQuest, toggleCond, reopenQuest, markQuestStart, finishQuest, seedDemo, roomView, aiCount, context, keyOf, EXPIRE_TURNS,
+    acceptQuest, laterQuest, declineQuest, abandonQuest, starQuest, toggleCond, reopenQuest, markQuestStart, finishQuest, seedDemo, roomView, aiCount, context, keyOf, QUEUE_TURNS, RECORD_MIN,
   };
 })();

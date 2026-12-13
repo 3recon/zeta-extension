@@ -16,25 +16,24 @@ AI 캐릭터의 답변 1개를 읽고 네 가지를 JSON으로 돌려준다.
    - intensity: 1(약함) 2(뚜렷함) 3(격렬함).
    - 최소 1개. 화자가 없으면 "서술" 하나.
 
-2. nodes: 이야기에서 나중에 다시 꺼낼 만한 기억 0~3개. 종류는 사건(event)과 물품(item) 두 가지뿐이다.
-   - 사건: 이야기의 흐름을 바꾸는 일(비밀이 드러남, 약속, 다툼, 도난, 자백 등). 일상적인 동작은 고르지 않는다.
-   - 물품: 사건이나 강한 감정과 얽힌 물건만 고른다(예: 살인에 쓰인 단도, 프러포즈 반지). 배경 소품은 고르지 않는다.
-   - 장소와 인물은 따로 고르지 않는다. 사건의 place·people 필드에 적는다.
-   - "이미 있는 기억" 목록의 것이 이 답변에 다시 나오면 목록과 똑같은 name으로 다시 넣는다(등장 기록이 쌓인다). 새로 생긴 것만 새 name을 짓는다.
+2. nodes: 스토리 타임라인에 남길 사건 0~3개. 사건만 고른다. 물건·장소·인물은 따로 고르지 않고 사건의 필드에 적는다.
+   - 사건: 이야기의 흐름을 바꾸는 일(비밀이 드러남, 약속, 다툼, 배신, 도난, 자백, 추격, 만남과 헤어짐 등). 일상적인 동작은 고르지 않는다.
+   - 기록은 사용자가 확인하지 않고 바로 타임라인에 들어간다. 그래서 확실한 사건만 고르고, 애매하면 고르지 않는다.
+   - "이미 있는 기억" 목록의 사건이 이 답변에서 다시 이어지면 목록과 똑같은 name으로 다시 넣는다(다시 등장으로 쌓인다). 새로 생긴 일만 새 name을 짓는다.
    - 고를 것이 없으면 빈 배열.
    - 필드:
-     - kind: "event" 또는 "item".
-     - name: 짧은 이름. 사건은 2~8자 제목(예: "외상 부인", "장부를 내던진 사또"), 물품은 물건 이름(예: "장부").
-     - aliases: 같은 것을 가리키는 다른 이름(예: ["외상 장부"]). 없으면 [].
-     - summary: 사건은 무슨 일이 있었는지 한 문장, 물품은 그 물건의 사연 한 줄.
+     - name: 2~10자 사건 제목(예: "외상 부인", "옥상 대치", "장부를 내던진 사또").
+     - aliases: 같은 사건을 가리키는 다른 이름. 없으면 [].
+     - summary: 무슨 일이 있었는지 한 문장.
      - place: 그 일이 일어난 장소. 답변에 없으면 "지금 위치"를 쓰고, 그것도 모르면 "".
-     - people: 사건에 관련된 인물 이름들. 물품은 [].
-     - state: 사건이 아직 이어지면 "open", 이 답변에서 풀렸으면 "resolved". 물품은 "open".
-     - links: 이 기억과 얽힌 다른 기억의 name(이미 있는 것 또는 이번에 함께 고른 것). 물품은 얽힌 사건을, 사건은 얽힌 물품을 적는다. 없으면 [].
-     - quote: 답변 원문에서 이 기억이 나온 문장 하나를 글자 그대로 복사한다. 물품은 그 물건을 둘러싼 대사가 있으면 그 대사. 고치거나 줄이지 않는다.
-     - speaker, emotion, intensity: 이 장면에서 그 기억을 대하는 화자와 그때의 감정.
-     - reinject: 나중에 대화에 다시 넣을 짧은 구절. 당시 감정이 드러나게 쓴다. 예: "주모가 두려워하며 감추던 장부", "사또가 격분해 장부를 내던졌던 일".
-감정이 강한 장면(intensity 3)의 기억을 먼저 둔다.
+     - people: 사건에 관련된 인물 이름들.
+     - state: 사건이 아직 이어지면 "open", 이 답변에서 풀렸으면 "resolved".
+     - links: 이 사건과 직접 이어지는 다른 사건의 name(이미 있는 것 또는 이번에 함께 고른 것). 없으면 [].
+     - quote: 답변 원문에서 이 사건이 나온 문장 하나를 글자 그대로 복사한다. 고치거나 줄이지 않는다.
+     - speaker, emotion, intensity: 이 장면에서 그 사건을 겪는 화자와 그때의 감정.
+     - reinject: 나중에 대화에 다시 넣을 짧은 구절. 당시 감정이 드러나게 쓴다. 예: "주모가 두려워하며 장부를 감췄던 일".
+     - importance: 3 = 이야기의 큰 흐름을 바꾸는 일(비밀 폭로, 배신, 죽음, 결정적 약속), 2 = 이후 이야기에 다시 이어질 만한 일, 1 = 이 장면 안에서만 의미 있는 일.
+감정이 강하고 중요한 사건을 먼저 둔다.
 
 3. quest_progress: "열린 퀘스트" 중 진행 중인 것마다, 이 답변에서 새로 이루어진 조건. 이루어진 것이 없으면 그 퀘스트는 빼거나 checks를 []로 둔다.
    - quest_id: 목록에 적힌 id를 그대로.
@@ -47,18 +46,20 @@ AI 캐릭터의 답변 1개를 읽고 네 가지를 JSON으로 돌려준다.
      - 답변 마지막 장면이 조건과 반대로 흘러가고 있으면(달아나려 함, 효과가 풀려 감, 긴장이 남아 있음) 체크하지 않는다.
      - 퀘스트를 끝내는 마지막 남은 조건은 특히 엄격하게, 결말이 분명할 때만 체크한다. 애매하면 체크하지 않는다.
 
-4. quest_offers: 이야기를 이끌 다음 목표가 분명히 보일 때만 퀘스트 1개를 제안한다. 대부분의 답변에서는 빈 배열이다.
-   - 재료(materials)는 "이미 있는 기억" 또는 이번 nodes 중 해결되지 않은 사건과 얽힌 물품의 name 1~3개.
-   - "열린 퀘스트"와 같은 재료나 같은 목표면 제안하지 않는다. 열린 퀘스트가 3개면 제안하지 않는다.
-   - title: 명령형 짧은 제목(예: "장부의 주인을 밝혀라"). desc: 지금 상황과 목표를 2문장 안으로.
+4. quest_offers: 기록된 사건들이 서로 이어질 때만 퀘스트 1개를 발행한다. 대부분의 답변에서는 빈 배열이다.
+   - 재료(materials): "이미 있는 기억"에서 [기록됨]으로 표시된 사건의 name 2~3개. 처음 나온 턴이 서로 달라야 하고, 하나 이상은 아직 진행 중이어야 한다. [대기] 사건과 이번 답변에서 새로 고른 사건은 재료로 쓰지 않는다.
+   - 지난 사건과 지금 이야기 사이의 연결, 풀리지 않은 복선을 목표로 삼는다. 예) 1턴에 주모가 감춘 장부 + 9턴에 김 진사가 외상을 부인함 → "장부의 주인을 밝혀라".
+   - 지금 답변의 장면만으로 만든 목표는 내지 않는다. 눈앞의 상황을 그대로 목표로 바꾼 것(예: 도망치는 범인이 있으니 "범인을 제압하라")은 퀘스트가 아니다.
+   - "열린 퀘스트"와 같은 재료나 같은 목표면 발행하지 않는다. 열린 퀘스트가 3개면 발행하지 않는다.
+   - title: 명령형 짧은 제목. desc: 이어지는 사건들과 목표를 2문장 안으로.
    - conds: 이야기 속에서 일어나면 체크할 구체적인 일 2~4개(예: "김 진사가 외상을 인정한다").
    - start: 사용자가 입력창에 넣어 퀘스트를 시작할 행동 한 문장(1인칭 서술, 예: "김 진사를 불러 장부의 글씨를 대조해 보자고 청한다").`;
 
   // FR-04: 사용자가 채팅에서 직접 고른 글로 기억 1개를 만든다
   const SYSTEM_MANUAL = `${SYSTEM}
 
-이번에는 사용자가 답변에서 직접 고른 글이 함께 주어진다. 그 글이 가리키는 기억을 정확히 1개 nodes에 넣는다.
-짧은 명사(물건 이름)면 물품, 일어난 일을 서술한 글이면 사건으로 본다. 이미 있는 기억과 같으면 같은 name을 쓴다.`;
+이번에는 사용자가 답변에서 직접 고른 글이 함께 주어진다. 그 글이 가리키는 사건을 정확히 1개 nodes에 넣는다.
+고른 글이 물건이나 사람 이름처럼 짧으면, 그것이 등장한 일을 사건으로 적는다. 이미 있는 사건과 같으면 같은 name을 쓴다. importance는 3으로 둔다.`;
 
   const EMO_ENUM = ['joy', 'trust', 'fear', 'surprise', 'sadness', 'disgust', 'anger', 'anticipation'];
   const STR_ARRAY = { type: 'array', items: { type: 'string' } };
@@ -85,9 +86,8 @@ AI 캐릭터의 답변 1개를 읽고 네 가지를 JSON으로 돌려준다.
         items: {
           type: 'object',
           additionalProperties: false,
-          required: ['kind', 'name', 'aliases', 'summary', 'place', 'people', 'state', 'links', 'quote', 'speaker', 'emotion', 'intensity', 'reinject'],
+          required: ['name', 'aliases', 'summary', 'place', 'people', 'state', 'links', 'quote', 'speaker', 'emotion', 'intensity', 'reinject', 'importance'],
           properties: {
-            kind: { type: 'string', enum: ['event', 'item'] },
             name: { type: 'string' },
             aliases: STR_ARRAY,
             summary: { type: 'string' },
@@ -100,6 +100,7 @@ AI 캐릭터의 답변 1개를 읽고 네 가지를 JSON으로 돌려준다.
             emotion: { type: 'string', enum: EMO_ENUM },
             intensity: { type: 'integer', enum: [1, 2, 3] },
             reinject: { type: 'string' },
+            importance: { type: 'integer', enum: [1, 2, 3] },
           },
         },
       },
@@ -177,14 +178,15 @@ AI 캐릭터의 답변 1개를 읽고 네 가지를 JSON으로 돌려준다.
   }
 
   const MAX_MEMORY_LINES = 60;
-  // 이미 있는 기억 요약 (최근 것 위주로 잘라 토큰을 아낀다)
+  // 이미 있는 기억 요약 (최근 것 위주로 잘라 토큰을 아낀다). [기록됨]만 퀘스트 재료가 된다(D88).
   const memoryLines = (memory) => (memory || []).slice(-MAX_MEMORY_LINES).map((m) => {
     const extra = [
-      m.kind === 'event' ? ZST.EVENT_STATE.ko[m.state] || '' : '',
+      m.turn ? `${m.turn}턴` : '',
+      ZST.EVENT_STATE.ko[m.state] || '',
       m.place || '',
       m.aliases && m.aliases.length ? `별칭: ${m.aliases.join(', ')}` : '',
     ].filter(Boolean).join(', ');
-    return `- ${ZST.KIND.ko[m.kind]} "${m.name}"${extra ? ` (${extra})` : ''}: ${m.summary || ''}`;
+    return `- [${m.pending ? '대기' : '기록됨'}] "${m.name}"${extra ? ` (${extra})` : ''}: ${m.summary || ''}`;
   });
 
   // 열린 퀘스트 (FR-25·FR-26)
@@ -207,7 +209,7 @@ AI 캐릭터의 답변 1개를 읽고 네 가지를 JSON으로 돌려준다.
     ].filter(Boolean).join('\n\n');
   };
 
-  // 답변 1개 → { emotions, nodes } (형식 검사는 ZST.extractCore.normalize 에서). manual: FR-04 수동 추가
+  // 답변 1개 → { emotions, nodes, quest_progress, quest_offers } (형식 검사는 ZST.extractCore.normalize 에서). manual: FR-04 수동 추가
   async function extract({ apiKey, model, input, manual = false }) {
     const body = {
       model,

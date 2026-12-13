@@ -64,14 +64,15 @@ function badSchemaKeys(s, at = '$', out = []) {
 
 export default [
   {
-    id: 'M9-01', ref: 'FR-02·FR-14', name: 'Gemini 모드: 요청 형식(키는 헤더로·JSON 스키마 변환·지시문)과 결과 검사(생각 글 무시·원문 보정·강도순)',
+    id: 'M9-01', ref: 'FR-02·FR-14', name: 'Gemini 모드: 요청 형식(키는 헤더로·JSON 스키마 변환·지시문)과 결과 검사(생각 글 무시·사건만·원문 보정·중요도순·자동 기록)',
     async run({ page, ctx }) {
       await setSettings(ctx, GEMINI);
       apiMock.handler = (c) => c.path === GEN_PATH ? geminiReply({
         emotions: [{ speaker: '주모', emotion: 'fear', intensity: 3 }, { speaker: '서술', emotion: 'rage', intensity: 2 }],
         nodes: [
-          { kind: 'item', name: '수결', aliases: [], summary: '김 진사의 서명', place: '', people: [], state: 'open', links: ['장부'], quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '서술', emotion: 'surprise', intensity: 1, reinject: '장부에 남은 김 진사의 수결' },
-          { kind: 'item', name: '장부', aliases: ['외상 장부'], summary: '외상 장부', place: '주막', people: [], state: 'open', links: [], quote: '원문에 없는 문장', speaker: '주모', emotion: 'fear', intensity: 5, reinject: '주모가 두려워하며 감추던 장부' },
+          { name: '수결 발견', aliases: [], summary: '장부에서 김 진사의 수결이 보였다', place: '', people: [], state: 'open', links: [], quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '서술', emotion: 'surprise', intensity: 1, reinject: '장부에 남은 김 진사의 수결', importance: 1 },
+          { name: '장부 감추기', aliases: [], summary: '주모가 장부를 감췄다', place: '주막', people: ['주모'], state: 'open', links: [], quote: '원문에 없는 문장', speaker: '주모', emotion: 'fear', intensity: 5, reinject: '주모가 두려워하며 감추던 장부', importance: 3 },
+          { kind: 'item', name: '장부', summary: 'x', quote: 'x', speaker: '서술', emotion: 'fear', intensity: 1, reinject: 'x', importance: 3 },
           { kind: 'person', name: '김 진사', summary: 'x', quote: 'x', speaker: '서술', emotion: 'fear', intensity: 1, reinject: 'x' },
         ],
         quest_progress: [], quest_offers: [],
@@ -90,7 +91,7 @@ export default [
       const bad = badSchemaKeys(g.responseSchema);
       assert(!bad.length, 'Gemini가 받지 않는 스키마 키가 남음', bad);
       const node = g.responseSchema.properties.nodes.items;
-      assert(node.properties.kind.enum.join() === 'event,item' && node.properties.intensity.type === 'integer' && node.required.includes('quote'), '스키마 변환 이상', node);
+      assert(!node.properties.kind && node.properties.importance.type === 'integer' && node.required.includes('importance') && node.properties.intensity.type === 'integer' && node.required.includes('quote'), '스키마 변환 이상(사건만·중요도)', node);
       assert(g.responseSchema.required.join() === 'emotions,nodes,quest_progress,quest_offers', '퀘스트 필드 누락', g.responseSchema.required);
       assert(/스토리 타임라인/.test(call.body.systemInstruction.parts[0].text), '지시문이 Claude와 다름');
       const text = call.body.contents[0].parts[0].text;
@@ -98,34 +99,33 @@ export default [
 
       const r = await readRoom(ctx, ROOMS.A);
       const ai = r.messages.filter((m) => m.role === 'ai').pop();
-      assert(r.nodes.length === 2 && r.nodes.every((n) => n.source === 'gemini' && ai.text.includes(n.quote)), '결과 검사(인물 제외·원문 보정·출처) 이상', r.nodes.map((n) => [n.name, n.source, n.quote]));
-      assert(r.nodes[0].name === '장부' && r.nodes[0].emotion.intensity === 3, '강도 범위 보정·강도순 정렬 이상', r.nodes.map((n) => [n.name, n.emotion.intensity]));
+      assert(r.nodes.length === 2 && r.nodes.every((n) => n.kind === 'event' && n.source === 'gemini' && ai.text.includes(n.quote)), '결과 검사(물품·인물 제외·원문 보정·출처) 이상', r.nodes.map((n) => [n.name, n.kind, n.source, n.quote]));
+      assert(r.nodes[0].name === '장부 감추기' && r.nodes[0].emotion.intensity === 3 && r.nodes[0].status === 'confirmed', '강도 보정·중요도순·자동 기록 이상', r.nodes.map((n) => [n.name, n.emotion.intensity, n.status]));
+      assert(r.nodes[1].name === '수결 발견' && r.nodes[1].status === 'suggested', '중요도 1 사건이 대기열에 가지 않음', r.nodes[1]);
       assert(ai.emotions.length === 1 && ai.emotions[0].emotion === 'fear', '잘못된 감정 값을 걸러내지 못함', ai.emotions);
-      assert(/^Gemini · 후보 2개 찾음$/.test(s.extract), '추출 상태 표시 이상', s.extract);
+      assert(s.extract === 'Gemini · 새로 기록 1개' && s.queued === 1, '추출 상태 표시 이상', s);
       return `${r.nodes.map((n) => n.name).join(', ')} · ${s.extract}`;
     },
   },
   {
-    id: 'M9-02', ref: 'FR-25·FR-26·FR-28', name: 'Gemini 모드: 같은 호출에서 퀘스트를 제안·판정해 클리어까지 간다',
+    id: 'M9-02', ref: 'FR-25·FR-26·FR-28', name: 'Gemini 모드: 같은 호출에서 퀘스트를 발행(서로 다른 턴의 사건 2개)·판정해 클리어까지 간다',
     async run({ page, ctx }) {
       await setSettings(ctx, GEMINI);
-      const book = { kind: 'item', name: '장부', aliases: [], summary: '외상 장부', place: '주막', people: [], state: 'open', links: [], quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '주모', emotion: 'fear', intensity: 3, reinject: '주모가 두려워하며 감추던 장부' };
+      const ev = (name) => ({ name, aliases: [], summary: name, place: '주막', people: [], state: 'open', links: [], quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '주모', emotion: 'fear', intensity: 3, reinject: name, importance: 2 });
       let n = 0, qid = null;
       apiMock.handler = (call) => {
         n++;
-        const base = { emotions: [{ speaker: '서술', emotion: 'anticipation', intensity: 2 }], nodes: [book], quest_progress: [], quest_offers: [] };
-        if (n === 1) return geminiReply(base);
-        if (n === 2) return geminiReply({ ...base, quest_offers: [{ title: '장부의 비밀', desc: '장부의 외상이 누구 것인지 밝혀요.', conds: ['장부를 사또에게 보인다', '김 진사가 자백한다'], materials: ['장부'], start: '장부를 들고 관아로 간다' }] });
+        const base = { emotions: [{ speaker: '서술', emotion: 'anticipation', intensity: 2 }], nodes: [], quest_progress: [], quest_offers: [] };
+        if (n === 1) return geminiReply({ ...base, nodes: [ev('장부 감추기')] });
+        if (n === 2) return geminiReply({ ...base, nodes: [ev('외상 부인')], quest_offers: [{ title: '장부의 비밀', desc: '장부의 외상이 누구 것인지 밝혀요.', conds: ['장부를 사또에게 보인다', '김 진사가 자백한다'], materials: ['장부 감추기', '외상 부인'], start: '장부를 들고 관아로 간다' }] });
         qid = (call.body.contents[0].parts[0].text.match(/id: (q-[0-9a-z]+)/) || [])[1] || qid;
         return geminiReply({ ...base, quest_progress: [{ quest_id: qid, checks: [n === 3 ? { cond: 1, quote: '사또에게 장부를 보인다.' } : { cond: 2, quote: '김 진사가 자백한다.' }] }] });
       };
       await open(page);
       await say(page, ctx, '장부를 본다');
-      const cand = (await suggestState(page)).items.find((x) => x.name === '장부');
-      await clickPanel(page, `.cand[data-node-id="${cand.id}"]`);
       await say(page, ctx, '!장부를 다시 펼친다.');
-      let q = await waitQuest(page, (x) => x.cards.length === 1, 'Gemini 제안');
-      assert(q.cards[0].title === '장부의 비밀', '제안 이상', q.cards[0]);
+      let q = await waitQuest(page, (x) => x.cards.length === 1, 'Gemini 발행');
+      assert(q.cards[0].title === '장부의 비밀', '발행 이상', q.cards[0]);
       await clickPanel(page, `.quest[data-quest-id="${q.cards[0].id}"] [data-act="accept"]`);
       await waitQuest(page, (x) => x.cards[0] && x.cards[0].status === 'active', '수락');
       await say(page, ctx, '!사또에게 장부를 보인다.');
@@ -135,7 +135,7 @@ export default [
       q = await waitQuest(page, (x) => !!x.clear, '클리어');
       const room = await readRoom(ctx, ROOMS.A);
       assert(posts().length === 4, '메시지당 1회 호출이 아님', posts().length);
-      assert(room.quests[0].source === 'gemini', '퀘스트 출처가 gemini가 아님', room.quests[0].source);
+      assert(room.quests[0].source === 'gemini' && room.quests[0].materials.length === 2, '퀘스트 출처·재료 이상', room.quests[0]);
       return { calls: posts().length, clear: q.clear.title };
     },
   },

@@ -1,4 +1,4 @@
-// 바깥 페이지(zeta-ai.io) 진입점: 채팅방 감시 → 패널 표시 → 채팅 iframe과 연결 → 완료된 답변 저장·추출 → 기억 패널.
+// 바깥 페이지(zeta-ai.io) 진입점: 채팅방 감시 → 패널 표시 → 채팅 iframe과 연결 → 완료된 답변 저장·추출 → 왼쪽 스토리 타임라인·오른쪽 퀘스트.
 (() => {
   if (window !== window.top) return;
   const { MSG, panel, room, store } = ZST;
@@ -17,30 +17,12 @@
     retryTimer = setTimeout(() => connect(), RETRY_MS);
   };
 
-  // 패널을 그리고, 확정 기억을 채팅 iframe에도 보낸다(밑줄·툴팁·회상 문장, FR-24)
+  // 패널을 그린다
   let lastView = null;
-  let syncKey = '';
   function show(view) {
     if (!view) return;
     lastView = view;
     panel.render(view);
-    syncFrame(view);
-  }
-  function syncFrame(view = lastView, force = false) {
-    const roomId = room.id;
-    if (!roomId || !view) return;
-    const st = view.settings || {};
-    const marked = st.enabled !== false && st.underline !== false; // FR-12: 밑줄을 끈 방은 빈 목록을 보낸다
-    const nodes = (marked ? [...view.events, ...view.items] : []).map((n) => ({
-      id: n.id, kind: n.kind, name: n.name, aliases: n.aliases || [], summary: n.summary, turn: n.turn,
-      place: ZST.recall.placeOf(n, view.events),
-      journey: (n.appearances || []).map((a) => ({ emotion: a.emotion.emotion, turn: a.turn })),
-      recall: panel.recallText(n),
-    }));
-    const key = JSON.stringify(nodes);
-    if (!force && key === syncKey) return;
-    syncKey = key;
-    ZST.toFrame(MSG.MEMORY_SYNC, { roomId, nodes }).catch(() => { syncKey = ''; });
   }
 
   const describe = (p) => `메시지 ${p.messageCount}개 · 입력창 ${p.inputFound ? '찾음' : '못 찾음'} · 이번에 감지 ${p.detected || 0}개`;
@@ -69,7 +51,6 @@
         retries = 0;
         panel.setStatus('connected', describe(pong.payload));
         ZST.log('채팅 iframe 연결됨', pong.payload);
-        syncFrame(lastView, true); // iframe은 방에 들어갈 때마다 새로 시작한다
         setTimeout(refreshStatus, 2500);
       } else {
         scheduleRetry();
@@ -96,14 +77,16 @@
     }
     result = result || { ok: false, code: 'no-response', error: '추출 응답이 없어요.' };
     const applied = await store.setExtraction(roomId, { aiId: ai.id, hash: ai.hash }, result);
+    if (applied.ms != null) document.documentElement.dataset.zstApplyMs = applied.ms.toFixed(2); // 자동화 검증용(성능)
     ZST.log('추출', { ok: result.ok, source: result.source, nodes: result.ok ? result.nodes.map((n) => n.name) : [], merged: applied.merged, error: result.error });
     if (roomId !== room.id) return;
     show(applied.view);
+    if (applied.recorded && applied.recorded.length) panel.reveal(applied.recorded[applied.recorded.length - 1], { quiet: true });
     if (applied.merged && applied.merged.length) panel.pulse(applied.merged);
-    if (applied.offered) panel.toast('쌓인 기억에서 새 퀘스트가 생겼어요.');
+    if (applied.offered) panel.toast('이어지는 사건들에서 새 퀘스트가 발행됐어요.');
     else if (applied.cleared && applied.cleared.length) panel.toast('퀘스트의 조건이 모두 채워졌어요!');
     panel.setExtractState(result.ok
-      ? { state: 'done', source: result.source, count: result.nodes.length, merged: (applied.merged || []).length }
+      ? { state: 'done', source: result.source, recorded: (applied.recorded || []).length, merged: (applied.merged || []).length }
       : { state: 'error', error: result.error, code: result.code });
   }
 
@@ -159,13 +142,6 @@
       onMessageDone(msg.payload).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
       return true;
     }
-    if (msg.type === MSG.MEMORY_HOVER) { panel.hover(msg.payload.id); usage('tooltip_open'); return false; }
-    if (msg.type === MSG.SOURCE_REQUEST) { goSource(msg.payload.id); return false; }
-    if (msg.type === MSG.RECALL_USED) {
-      if (room.id && msg.payload.ok) { store.noteRecall(room.id, msg.payload.id).catch(() => {}); usage(`recall_${panel.recallStyle()}`); }
-      if (!msg.payload.ok) panel.toast('입력창을 찾지 못했어요. 채팅 화면을 한 번 눌러 주세요.', 'error');
-      return false;
-    }
     if (msg.type === MSG.SELECTION_ADD) {
       onSelectionAdd(msg.payload).then(sendResponse, (e) => sendResponse({ ok: false, error: String(e) }));
       return true;
@@ -173,7 +149,7 @@
     return false;
   });
 
-  // 패널 동작 (FR-03 확정·넘기기, FR-04 저장, 시연용 이야기)
+  // 패널 동작 (FR-04 저장, 시연용 이야기)
   const act = (fn) => async (...args) => {
     const roomId = room.id;
     if (!roomId) return;
@@ -186,11 +162,6 @@
       return null;
     }
   };
-  panel.on('onConfirm', async (id) => {
-    await act(store.confirm)(id);
-    panel.reveal(id);
-  });
-  panel.on('onDismiss', act(store.dismiss));
   panel.on('onSeed', act(store.seedDemo));
   panel.on('onDraftSave', async (node, ref) => {
     const out = await act(store.addManual)(node, ref);
@@ -246,7 +217,7 @@
   });
   panel.on('onClearClose', async (id) => {
     const out = await act(store.finishQuest)(id);
-    if (out && out.ok) panel.reveal(out.itemId || out.eventId);
+    if (out && out.ok) panel.reveal(out.eventId);
   });
 
   // FR-10 원문 보기: 실제 메시지가 있으면 iframe에서 찾아 이동, 없거나 못 찾으면 저장된 원문 팝업
@@ -273,13 +244,13 @@
     if (!out.ok) { panel.toast(out.error || '고치지 못했어요.', 'error'); return; }
     panel.closeDraft();
     panel.reveal(id);
-    panel.toast('기억을 고쳤어요. 고친 칸은 자동으로 바뀌지 않아요.');
+    panel.toast('사건을 고쳤어요. 고친 칸은 자동으로 바뀌지 않아요.');
   });
   panel.on('onDelete', async (id) => {
     const out = await act(store.deleteNode)(id);
     if (!out || !out.ok) return;
     panel.closeDraft();
-    panel.toast('기억을 지웠어요. 다시 제안하지 않아요.');
+    panel.toast('타임라인에서 지웠어요. 같은 사건은 다시 기록하지 않아요.');
   });
 
   // FR-12 채팅방별 켜기·끄기
@@ -295,7 +266,6 @@
     connect();
     try {
       lastView = null;
-      syncKey = '';
       const v = await store.visit(id); // FR-29: 6시간 넘게 지나 다시 들어오면 지난 이야기
       if (id !== room.id) return;
       show(v.view);

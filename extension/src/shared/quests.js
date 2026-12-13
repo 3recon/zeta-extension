@@ -1,22 +1,25 @@
-// M6 퀘스트 (FR-25 제안, FR-26 진행 판정, FR-27 중요 고정, FR-28 클리어). 바깥 페이지 저장소(store.js)가 쓴다.
+// 퀘스트 (FR-25 발행, FR-26 진행 판정, FR-27 중요 고정, FR-28 클리어). 바깥 페이지 저장소(store.js)가 쓴다.
+// v4(D88): 퀘스트는 타임라인에 기록된 사건 2~3개가 이어질 때만 발행한다. 재료는 처음 나온 턴이 서로 다르고, 하나 이상은 해결되지 않아야 한다.
 // 퀘스트는 채팅방 기록(room.quests)에 둔다(FR-07). 상태:
 //   offered(제안) → active(진행) → cleared(클리어) → (카드를 닫으면 finished)
 //   offered → later(나중에, 다시 수락 가능) | declined(거절, 같은 재료로 다시 제안 안 함)
 //   active → abandoned(포기)
-// 데모 모드: 미리 준비한 퀘스트(DEMO)를 재료가 모이면 제안하고, 조건별 낱말로 판정한다(모델 없음).
-// Claude 모드: 추출과 같은 호출에서 제안(quest_offers)과 판정(quest_progress)을 받는다(llm.js).
+// 데모 모드: 미리 준비한 퀘스트(DEMO)를 재료 사건이 모두 기록되면 발행하고, 조건별 낱말로 판정한다(모델 없음).
+// LLM 모드: 추출과 같은 호출에서 발행(quest_offers)과 판정(quest_progress)을 받는다(llm.js).
 ZST.quests = (() => {
   const MAX_OPEN = 3; // 동시에 열린(제안 + 진행) 퀘스트
   const MAX_STARRED = 2;
   const MAX_CONDS = 4;
+  const MIN_MATERIALS = 2;
+  const MAX_MATERIALS = 3;
 
-  // 조선시대 RPG 시연용 퀘스트. needs: 확정된 기억 이름(사건은 해결되지 않은 것). cond: all(모두) + any(하나 이상) 낱말
+  // 조선시대 RPG 시연용 퀘스트. needs: 기록된 사건 이름(서로 다른 턴). cond: all(모두) + any(하나 이상) 낱말
   const DEMO = Object.freeze([
     {
       demoId: 'ledger-owner',
       title: '장부의 주인을 밝혀라',
-      desc: '김 진사는 외상을 부인했고, 장부는 아직 관아에 있어요. 장부가 정말 김 진사의 것인지 밝혀 보세요.',
-      needs: ['장부', '외상 부인'],
+      desc: '주모가 두려워하며 감춘 장부, 그리고 외상을 모른다고 버틴 김 진사. 장부가 정말 김 진사의 것인지 밝혀 보세요.',
+      needs: ['장부 감추기', '외상 부인'],
       start: '김 진사를 불러 장부의 글씨와 그의 서찰을 나란히 대조해 보자고 청한다',
       conds: [
         { text: '사또가 장부를 다시 확인한다', all: ['사또', '장부'], any: ['확인', '들여다', '살핀', '살피', '살펴', '펼쳐', '펼친', '받아 들', '훑어'] },
@@ -28,8 +31,8 @@ ZST.quests = (() => {
     {
       demoId: 'knife-owner',
       title: '은장도의 주인을 찾아라',
-      desc: '저잣거리에서 사라진 여인이 은장도를 떨어뜨리고 갔어요. 여인을 찾아 사연을 들어 보세요.',
-      needs: ['은장도', '사라진 여인'],
+      desc: '저잣거리에서 사라진 여인이 떨어뜨린 은장도에는 양반가의 문양이 있었어요. 여인을 찾아 사연을 들어 보세요.',
+      needs: ['사라진 여인', '은장도 소문'],
       start: '은장도를 품에 넣고 저잣거리 사람들에게 그 여인을 본 적 있는지 묻는다',
       conds: [
         { text: '여인의 행방을 수소문한다', all: ['여인'], any: ['행방', '어디', '본 적', '보았', '봤', '수소문'] },
@@ -47,12 +50,18 @@ ZST.quests = (() => {
   const isOpen = (q) => q.status === 'offered' || q.status === 'active';
   const keyOf = (names) => names.map(ZST.memKey).sort().join('+');
 
+  // 타임라인에 기록된 사건만 재료가 된다
   const findByName = (room, name) => {
     const k = ZST.memKey(name);
-    return room.nodes.find((n) => n.status === 'confirmed' && [n.name, ...(n.aliases || [])].some((x) => ZST.memKey(x) === k));
+    return room.nodes.find((n) => n.kind === 'event' && n.status === 'confirmed' && [n.name, ...(n.aliases || [])].some((x) => ZST.memKey(x) === k));
   };
 
-  // 새 퀘스트. materials: 확정 노드들
+  // FR-25 재료 규칙(D88): 2~3개, 처음 나온 턴이 서로 다름, 하나 이상은 해결되지 않음. 지금 장면만으로 만든 퀘스트를 막는다.
+  const linked = (materials) => materials.length >= MIN_MATERIALS
+    && new Set(materials.map((n) => n.turn)).size === materials.length
+    && materials.some((n) => n.state !== 'resolved');
+
+  // 새 퀘스트. materials: 기록된 사건들
   function create(room, v, materials, source) {
     const names = materials.map((n) => n.name);
     return {
@@ -77,7 +86,7 @@ ZST.quests = (() => {
   // 같은 재료(또는 같은 제목)로 이미 제안한 적이 있는가
   const used = (room, key, title) => room.quests.some((q) => q.key === key || ZST.memKey(q.title) === ZST.memKey(title));
 
-  // 제안 1개를 받아들인다. 재료가 확정 기억에 없거나, 열린 퀘스트가 3개면 버린다.
+  // 발행 1개를 받아들인다. 재료 규칙에 맞지 않거나, 열린 퀘스트가 3개면 버린다.
   function offer(room, v, source) {
     if (!v || !v.title || !Array.isArray(v.conds) || v.conds.length < 1) return null;
     if (room.quests.filter(isOpen).length >= MAX_OPEN) return null;
@@ -86,7 +95,8 @@ ZST.quests = (() => {
       const n = findByName(room, name);
       if (n && !materials.includes(n)) materials.push(n);
     });
-    if (!materials.length) return null;
+    if (materials.length > MAX_MATERIALS) materials.length = MAX_MATERIALS;
+    if (!linked(materials)) return null;
     const key = keyOf(materials.map((n) => n.name));
     if (used(room, key, v.title)) return null;
     const q = create(room, v, materials, source);
@@ -94,13 +104,10 @@ ZST.quests = (() => {
     return q;
   }
 
-  // 데모: 재료가 모인 준비된 퀘스트를 한 번에 1개만 제안한다
+  // 데모: 재료 사건이 모두 기록된 준비된 퀘스트를 한 번에 1개만 발행한다
   function demoOffer(room) {
     for (const d of DEMO) {
-      const ok = d.needs.every((name) => {
-        const n = findByName(room, name);
-        return n && !(n.kind === 'event' && n.state === 'resolved');
-      });
+      const ok = d.needs.every((name) => findByName(room, name));
       if (ok && !room.quests.some((q) => q.demoId === d.demoId)) {
         const q = offer(room, d, 'demo');
         if (q) return q;
@@ -258,36 +265,31 @@ ZST.quests = (() => {
   }
 
   // ── 클리어 카드 (FR-28) ───────────────────────────────
-  // 재료 물품의 감정 여정(최대 4단계, 장소·한 줄). 물품이 없으면 재료 사건으로 만든다.
+  // 재료 사건들이 거쳐 온 감정 흐름(시간순, 다시 등장 포함, 최대 3단계) + 마지막 단계 '클리어'(기쁨).
+  // 3단계를 넘으면 처음 1개와 마지막 2개를 남긴다(시작 감정과 최근 감정이 보이게).
   function clearCard(room, q) {
-    const nodes = room.nodes.filter((n) => q.materials.includes(n.id));
-    const item = nodes.find((n) => n.kind === 'item');
-    const events = room.nodes.filter((n) => n.kind === 'event' && (n.status === 'confirmed' || n.status === 'suggested'));
-    const strip = (s) => ZST.norm(s).replace(/^["'“‘(]+|["'”’)]+$/g, '');
-    const lineAt = (turn, fallback) => {
-      const ev = events.find((e) => e.turn === turn && item && (e.links || []).some((l) => ZST.memKey(l) === ZST.memKey(item.name)));
-      const s = ev ? ev.name : strip(fallback);
-      return s.length > 22 ? `${s.slice(0, 21)}…` : s;
-    };
-    let steps;
-    if (item) {
-      steps = item.appearances.slice(-4).map((a) => ({ turn: a.turn, emotion: a.emotion.emotion, place: a.place || '', line: lineAt(a.turn, a.quote || item.summary) }));
-    } else {
-      steps = nodes.filter((n) => n.kind === 'event').sort((a, b) => a.turn - b.turn).slice(-4)
-        .map((e) => ({ turn: e.turn, emotion: e.emotion.emotion, place: e.place || '', line: e.name }));
-    }
-    const startTurn = Math.min(...nodes.map((n) => n.turn), q.offeredTurn);
+    const mats = room.nodes.filter((n) => q.materials.includes(n.id));
+    const clip = (s) => (s.length > 22 ? `${s.slice(0, 21)}…` : s);
+    // 장소가 없는 사건은 타임라인처럼 앞 사건의 장소를 이어받는다
+    const evs = room.nodes.filter((n) => n.kind === 'event' && n.status === 'confirmed').sort((a, b) => a.turn - b.turn);
+    const placeOf = (n) => (ZST.recall ? ZST.recall.placeOf(n, evs) : n.place) || '';
+    const seen = new Set();
+    let steps = mats
+      .flatMap((n) => (n.appearances || []).map((a) => ({ turn: a.turn, emotion: a.emotion.emotion, place: a.place || placeOf(n), line: clip(n.name) })))
+      .sort((a, b) => a.turn - b.turn)
+      .filter((x) => (seen.has(x.turn) ? false : seen.add(x.turn)));
+    if (steps.length > 3) steps = [steps[0], ...steps.slice(-2)];
+    const r = q.resolve || {};
+    const lastPlace = steps.length ? steps[steps.length - 1].place : '';
+    steps.push({ turn: q.clearedTurn, emotion: 'joy', place: r.place || lastPlace, line: clip(r.name || '퀘스트 클리어'), clear: true });
+    const startTurn = Math.min(...mats.map((n) => n.turn), q.offeredTurn);
     // 클리어된 턴에 체크된 조건과 그 근거 문장(사용자가 정말 끝났는지 보고 되돌릴 수 있게)
     const proof = q.conds.filter((c) => c.done && c.doneTurn === q.clearedTurn).map((c) => ({ text: c.text, evidence: c.evidence || null, manual: !!c.manual }));
-    return {
-      id: q.id, title: q.title, startTurn, endTurn: q.clearedTurn, proof,
-      item: item ? { id: item.id, name: item.name } : null,
-      steps,
-    };
+    return { id: q.id, title: q.title, startTurn, endTurn: q.clearedTurn, proof, materials: mats.map((n) => ({ id: n.id, name: n.name, turn: n.turn })), steps };
   }
 
   return {
-    DEMO, MAX_OPEN, MAX_STARRED, isOpen, offer, demoOffer, judge, accept, later, decline, abandon, star, toggle, markStart, reopen,
+    DEMO, MAX_OPEN, MAX_STARRED, MIN_MATERIALS, isOpen, linked, offer, demoOffer, judge, accept, later, decline, abandon, star, toggle, markStart, reopen,
     startText, situationText, clearCard, condMet,
   };
 })();

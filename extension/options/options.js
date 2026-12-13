@@ -60,9 +60,9 @@
   // keys·models: 방식별로 따로 기억해, Claude와 Gemini를 오가도 입력한 키가 지워지지 않는다(D82)
   const state = { mode: 'demo', recallStyle: 'mix', keys: { claude: '', gemini: '' }, models: { claude: '', gemini: '' }, consentFor: null, consent: false };
   const HINT = {
-    demo: 'API 키 없이 이 컴퓨터 안에서 찾아요. 기억 후보와 감정은 내장 사전이 찾아요. 대화는 어디로도 전송되지 않아요.',
-    claude: '새 AI 답변마다 Claude를 한 번 불러 기억 후보·감정·퀘스트 제안·진행 판정을 함께 받아요. API 사용료는 내 키로 청구돼요.',
-    gemini: '새 AI 답변마다 Gemini를 한 번 불러 기억 후보·감정·퀘스트 제안·진행 판정을 함께 받아요. 무료 등급은 호출 수 제한이 있고, 그 밖의 사용료는 내 키로 청구돼요.',
+    demo: 'API 키 없이 이 컴퓨터 안에서 찾아요. 사건과 감정은 내장 사전이 찾아요. 대화는 어디로도 전송되지 않아요.',
+    claude: '새 AI 답변마다 Claude를 한 번 불러 사건 기록·감정·퀘스트 발행·진행 판정을 함께 받아요. API 사용료는 내 키로 청구돼요.',
+    gemini: '새 AI 답변마다 Gemini를 한 번 불러 사건 기록·감정·퀘스트 발행·진행 판정을 함께 받아요. 무료 등급은 호출 수 제한이 있고, 그 밖의 사용료는 내 키로 청구돼요.',
   };
   const PROVIDER_UI = {
     claude: { title: 'Claude API', placeholder: 'sk-ant-로 시작하는 키', where: 'console.anthropic.com의 API Keys에서 만들 수 있어요.', company: 'Anthropic' },
@@ -102,62 +102,19 @@
       $('#consent').checked = state.consentFor === mode;
       const ct = $('[data-role="consent-text"]');
       ct.replaceChildren(`${ui.title}를 쓰면 새 AI 답변이 끝날 때마다 `, Object.assign(document.createElement('strong'), { textContent: '그 답변과 직전 내 메시지' }),
-        `, 이미 저장한 기억 이름과 열린 퀘스트가 ${ui.company}로 전송돼요. 기본 모드에서는 아무것도 전송하지 않아요.`);
+        `, 타임라인에 기록된 사건 이름과 열린 퀘스트가 ${ui.company}로 전송돼요. 기본 모드에서는 아무것도 전송하지 않아요.`);
       say('[data-role="test-status"]', '');
     }
-    // FR-19 사용 기록: 요약·내보내기·지우기
-  async function renderUsage() {
-    const u = await ZST.usage.read();
-    const sum = ZST.usage.summary(u);
-    const since = new Date(sum.since);
-    const rate = $('[data-role="usage-rate"]');
-    rate.replaceChildren();
-    const b = document.createElement('b');
-    b.textContent = sum.rate == null ? '후보 확정률 아직 없음' : `후보 확정률 ${sum.rate}%`;
-    rate.append(b, ` · 회상 넣기 ${sum.recall}번 · ${since.getMonth() + 1}월 ${since.getDate()}일부터`);
-    $('[data-role="usage-rows"]').replaceChildren(...sum.rows.map((r) => {
-      const tr = document.createElement('tr');
-      if (!r.n) tr.className = 'zero';
-      const a = document.createElement('td'); a.textContent = r.label;
-      const c = document.createElement('td'); c.textContent = String(r.n);
-      tr.append(a, c);
-      return tr;
-    }));
-  }
-  async function exportUsage() {
-    const u = await ZST.usage.read();
-    const out = { app: 'zeta-story-timeline', version: chrome.runtime.getManifest().version, exportedAt: new Date().toISOString(), labels: ZST.usage.LABELS, ...u };
-    const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `zeta-story-timeline-usage-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}.json`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    say('[data-role="usage-status"]', '내보냈어요.', 'ok');
-  }
-  async function resetUsage() {
-    if (!window.confirm('사용 기록을 모두 지울까요? 되돌릴 수 없어요.')) return;
-    await ZST.usage.reset();
-    await renderUsage();
-    say('[data-role="usage-status"]', '기록을 지웠어요.', 'ok');
-  }
-  $('#usage-export').addEventListener('click', exportUsage);
-  $('#usage-reset').addEventListener('click', resetUsage);
-  chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[ZST.usage.KEY]) renderUsage(); });
-  renderUsage();
-
-  document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
+    document.querySelectorAll('[data-mode]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mode === mode)));
     $('[data-role="llm-box"]').hidden = !isLlm(mode);
     $('[data-role="mode-hint"]').textContent = HINT[mode];
     say('[data-role="save-status"]', '');
   };
 
-  // 회상 문장 미리보기: 시연용 이야기의 장부(1턴 주막)
+  // 회상 문장 미리보기: 시연용 이야기의 '장부 감추기'(1턴 주막)
   const SAMPLE = {
-    kind: 'item', name: '장부', turn: 1, quote: '"이, 이건 아무것도 아니에요"', reinject: '주모가 두려워하며 감추던 장부',
-    summary: "'김 진사, 쌀 열 섬 외상'이 적힌 주막의 장부",
+    kind: 'event', name: '장부 감추기', turn: 1, place: '주막', quote: '주모가 "이, 이건 아무것도 아니에요" 하며 장부를 치마폭에 감춘다.', reinject: '주모가 두려워하며 장부를 치마폭에 감췄던 일',
+    summary: '주모가 장부를 황급히 치마폭에 감췄다',
     appearances: [{ turn: 1, place: '주막', emotion: { emotion: 'fear', intensity: 2, speaker: '주모' } }],
     emotion: { emotion: 'fear', intensity: 2, speaker: '주모' },
   };
@@ -237,7 +194,7 @@
     const rate = $('[data-role="usage-rate"]');
     rate.replaceChildren();
     const b = document.createElement('b');
-    b.textContent = sum.rate == null ? '후보 확정률 아직 없음' : `후보 확정률 ${sum.rate}%`;
+    b.textContent = sum.rate == null ? '기록 유지율 아직 없음' : `기록 유지율 ${sum.rate}%`;
     rate.append(b, ` · 회상 넣기 ${sum.recall}번 · ${since.getMonth() + 1}월 ${since.getDate()}일부터`);
     $('[data-role="usage-rows"]').replaceChildren(...sum.rows.map((r) => {
       const tr = document.createElement('tr');

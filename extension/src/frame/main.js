@@ -20,12 +20,8 @@
         state.roomId = msg.payload.roomId;
         sendResponse({ ok: true });
         return false;
-      case MSG.MEMORY_SYNC:
-        if (ZST.marks && (!msg.payload.roomId || msg.payload.roomId === state.roomId)) ZST.marks.setNodes(msg.payload.nodes);
-        sendResponse({ ok: true, supported: !!(ZST.marks && ZST.marks.supported), marks: ZST.marks ? ZST.marks.stats.marks : 0 });
-        return false;
       case MSG.RECALL_INSERT:
-        sendResponse(ZST.marks ? ZST.marks.insert(msg.payload.text) : { ok: false, error: 'no-marks' });
+        sendResponse(ZST.input ? ZST.input.insert(msg.payload.text) : { ok: false, error: 'no-input' });
         return false;
       case MSG.SOURCE_GO:
         if (!ZST.source) { sendResponse({ ok: false, reason: 'no-source' }); return false; }
@@ -60,14 +56,8 @@
   chrome.runtime.sendMessage({ type: MSG.FRAME_HELLO }).catch(() => {});
   ZST.frame = state;
 
-  // FR-24·FR-06: 밑줄·툴팁·회상 넣기
-  if (ZST.marks) {
-    ZST.marks.start({
-      onHover: (id) => ZST.toTop(MSG.MEMORY_HOVER, { id }).catch(() => {}),
-      onRecall: (id, ok) => ZST.toTop(MSG.RECALL_USED, { id, ok, from: 'tooltip' }).catch(() => {}),
-      onSource: ZST.source ? (id) => ZST.toTop(MSG.SOURCE_REQUEST, { id }).catch(() => {}) : null,
-    });
-  }
+  // FR-06: 회상 넣기(입력창의 마지막 커서 위치를 기억해 둔다)
+  if (ZST.input) ZST.input.start();
   if (ZST.source) ZST.source.start(); // FR-10
 
   // FR-04: 고른 글을 바깥 패널의 확인 카드로 보낸다

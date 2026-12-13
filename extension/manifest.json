@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "제타 스토리 타임라인",
-  "version": "0.10.0",
-  "description": "제타 대화 속 사건과 의미 있는 물품을 감정과 함께 기억해, 사건 노선도와 물품 도감으로 보여 줍니다.",
+  "version": "0.11.0",
+  "description": "제타 대화 속 사건을 감정과 함께 알아서 기록해 스토리 타임라인으로 보여 주고, 이어지는 사건들로 퀘스트를 발행합니다.",
   "permissions": [
     "storage",
     "offscreen"
@@ -56,7 +56,7 @@
         "src/frame/detector.js",
         "src/frame/select.js",
         "src/frame/source.js",
-        "src/frame/marks.js",
+        "src/frame/input.js",
         "src/frame/main.js"
       ],
       "run_at": "document_idle"

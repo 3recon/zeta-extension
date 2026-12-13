@@ -1,5 +1,5 @@
-// M8 마무리(P1): FR-11 편집·삭제, FR-12 채팅방별 켜기·끄기, FR-19 사용 기록, FR-29 지난 이야기,
-// FR-27 좁은 창의 중요 퀘스트 배지, 성능(밑줄 계산 10ms/메시지, 노드 200개)
+// M8 마무리: FR-11 고치기·지우기, FR-12 채팅방별 켜기·끄기, FR-19 사용 기록, FR-29 지난 이야기,
+// FR-27 좁은 창의 중요 퀘스트 배지, 성능(사건 200개에서 답변 하나 반영 20ms)
 import {
   ROOMS, URLS, waitFor, waitConnected, shot, assert,
   chatFrame, readRoom, sendViaUI, suggestState, memoryState, clickPanel, currentSW,
@@ -14,7 +14,7 @@ async function open(page, roomId = ROOMS.A) {
 async function seed(page) {
   await waitFor(async () => ({ ok: !!(await memoryState(page))?.seedButton }), { label: '불러오기 버튼' });
   await clickPanel(page, '[data-role="seed"]');
-  await waitFor(async () => ({ ok: (await memoryState(page)).stations.length === 6 }), { label: '시연용 사건 6개' });
+  await waitFor(async () => ({ ok: (await memoryState(page)).stations.length === 7 }), { label: '시연용 사건 7개' });
 }
 
 async function say(page, ctx, text, roomId = ROOMS.A) {
@@ -38,7 +38,7 @@ const usage = async (ctx) => (await currentSW(ctx).evaluate(() => chrome.storage
 
 export default [
   {
-    id: 'M8-01', ref: 'FR-11·US-14', name: '기억 카드를 고치면 손으로 고친 값이 남고, 같은 기억이 다시 나와도 덮어쓰지 않는다',
+    id: 'M8-01', ref: 'FR-11·US-14', name: '타임라인 카드를 고치면 손으로 고친 값이 남고, 같은 사건이 다시 나와도 덮어쓰지 않는다',
     async run({ page, ctx }) {
       await open(page);
       await seed(page);
@@ -46,7 +46,7 @@ export default [
       await waitFor(async () => ({ ok: await shadow(page, "return r.querySelector('[data-role=\"draft\"]:not([hidden]) [data-act=\"delete\"]') !== null") }), { label: '편집 카드' });
       const form = await shadow(page, `const d = r.querySelector('[data-role="draft"]');
         return { title: d.querySelector('.draft-title').textContent, name: d.querySelector('[data-field="name"]').value, state: !!d.querySelector('[data-field="state"]'), kindSeg: !!d.querySelector('[data-field="kind"]') };`);
-      assert(form.title === '기억 고치기' && form.name === '장부 감추기' && form.state && !form.kindSeg, '편집 카드 이상', form);
+      assert(form.title === '사건 고치기' && form.name === '장부 감추기' && form.state && !form.kindSeg, '편집 카드 이상', form);
       await page.waitForTimeout(300);
       await shot(page, 'M8-01-edit');
       await shadow(page, `const d = r.querySelector('[data-role="draft"]');
@@ -72,51 +72,50 @@ export default [
     },
   },
   {
-    id: 'M8-02', ref: 'FR-11', name: '기억을 지우면 노선도·도감·밑줄에서 사라지고 다시 제안되지 않는다(두 번 눌러 확인)',
+    id: 'M8-02', ref: 'FR-11', name: '사건을 지우면 타임라인에서 사라지고(두 번 눌러 확인), 같은 사건이 다시 나와도 기록하지 않는다',
     async run({ page, ctx }) {
       await open(page);
-      await seed(page);
-      await clickPanel(page, '.tab[data-tab="items"]');
-      await clickPanel(page, '.mem[data-node-id] .edit-btn'); // 장부
+      await say(page, ctx, '장부를 집어 든다');
+      await waitFor(async () => ({ ok: (await memoryState(page)).stations.some((x) => x.name === '장부 감추기') }), { label: '자동 기록' });
+      await clickPanel(page, '.stop .edit-btn');
       await waitFor(async () => ({ ok: await shadow(page, "return !!r.querySelector('[data-role=\"draft\"] [data-act=\"delete\"]')") }), { label: '편집 카드' });
       await clickPanel(page, '[data-role="draft"] [data-act="delete"]');
       const ask = await shadow(page, "return r.querySelector('[data-role=\"draft\"] [data-act=\"delete\"]').textContent");
       assert(ask === '정말 지울까요?', '지우기 확인 단계 없음', ask);
       await clickPanel(page, '[data-role="draft"] [data-act="delete"]');
-      const m = await waitFor(async () => {
-        const s = await memoryState(page);
-        return { ok: s.items.length === 2, value: s };
-      }, { label: '도감에서 사라짐' });
-      assert(!m.value.items.some((x) => x.name === '장부'), '장부가 남음');
-      await waitFor(async () => ({ ok: await chatFrame(page).evaluate(() => { const h = CSS.highlights.get('zst-mem'); return !h || ![...h].some((x) => x.toString() === '장부'); }) }), { label: '밑줄 사라짐' });
-      await say(page, ctx, '!장부를 손에 쥐고 벌벌 떤다.');
-      const s = await suggestState(page);
-      assert(!s.items.some((x) => x.name === '장부'), '지운 기억이 다시 제안됨', s.items);
-      return { items: m.value.items.map((x) => x.name) };
+      await waitFor(async () => ({ ok: !(await memoryState(page)).stations.length }), { label: '타임라인에서 사라짐' });
+      const toast = await shadow(page, "return r.querySelector('[data-role=\"toast\"]').textContent");
+      assert(toast.includes('같은 사건은 다시 기록하지 않아요'), '지우기 안내 이상', toast);
+      await say(page, ctx, '!주모가 장부를 다시 치마폭에 감춘다. 주모는 겁에 질려 있다.');
+      const m = await memoryState(page);
+      assert(!m.stations.some((x) => x.name === '장부 감추기'), '지운 사건이 다시 기록됨', m.stations.map((x) => x.name));
+      const room = await readRoom(ctx, ROOMS.A);
+      assert(room.nodes.find((x) => x.name === '장부 감추기').status === 'dismissed', '지운 상태 저장 이상');
+      const u = await usage(ctx);
+      assert(u.counts.auto_deleted === 1, '사용 기록에 자동 기록 지움이 안 셈', u.counts);
+      return { left: m.stations.length };
     },
   },
   {
-    id: 'M8-03', ref: 'FR-12', name: '채팅방별로 밑줄·자동 후보·퀘스트 제안·확장 전체를 끄고 켤 수 있다',
+    id: 'M8-03', ref: 'FR-12', name: '채팅방별로 자동 기록·퀘스트 발행·확장 전체를 끄고 켤 수 있다',
     async run({ page, ctx }) {
       await open(page);
       await seed(page);
-      await waitFor(async () => ({ ok: await chatFrame(page).evaluate(() => (CSS.highlights.get('zst-mem')?.size || 0) > 0) }), { label: '밑줄' });
       await clickPanel(page, '[data-act="room-settings"]');
       const opts = await shadow(page, "return [...r.querySelectorAll('[data-role=\"room-settings\"] [role=\"switch\"]')].map((b) => b.dataset.key + ':' + b.getAttribute('aria-checked'))");
-      assert(opts.join() === 'enabled:true,autoCandidates:true,underline:true,quests:true', '설정 항목 이상', opts);
-      await clickPanel(page, '[data-role="room-settings"] [data-key="underline"]');
-      await waitFor(async () => ({ ok: await chatFrame(page).evaluate(() => (CSS.highlights.get('zst-mem')?.size || 0) === 0) }), { label: '밑줄 꺼짐' });
-      await clickPanel(page, '[data-role="room-settings"] [data-key="autoCandidates"]');
+      assert(opts.join() === 'enabled:true,autoRecord:true,quests:true', '설정 항목 이상', opts);
+      const labels = await shadow(page, "return r.querySelector('[data-role=\"room-settings\"]').textContent");
+      assert(/자동 기록/.test(labels) && /퀘스트 발행/.test(labels) && !/밑줄|후보/.test(labels), '설정 문구 이상', labels);
+      await clickPanel(page, '[data-role="room-settings"] [data-key="autoRecord"]');
       await clickPanel(page, '[data-role="room-settings"] [data-key="quests"]');
-      // 다른 방은 영향 없음
       let room = (await waitFor(async () => {
         const v = await readRoom(ctx, ROOMS.A);
-        return { ok: v.settings && v.settings.underline === false && v.settings.autoCandidates === false && v.settings.quests === false, value: v };
+        return { ok: v.settings && v.settings.autoRecord === false && v.settings.quests === false, value: v };
       }, { label: '설정 저장' })).value;
-      const r = await say(page, ctx, '!은장도를 떨어뜨린 여인이 인파 속으로 사라졌다. 저잣거리가 웅성인다.');
-      const s = await suggestState(page);
-      assert(!s.items.length, '자동 후보를 껐는데 후보가 뜸', s.items);
-      assert(!r.quests.some((q) => q.title === '은장도의 주인을 찾아라'), '퀘스트 제안을 껐는데 제안됨', r.quests.map((q) => q.title));
+      const n0 = room.nodes.length;
+      const r = await say(page, ctx, '!은장도를 보던 대장장이가 그 문양을 알아본다며 귀띔한다. 포졸이 새 사건을 알린다.');
+      assert(r.nodes.length === n0, '자동 기록을 껐는데 새 사건이 기록됨', r.nodes.slice(n0).map((x) => x.name));
+      assert(!r.quests.some((q) => q.title === '은장도의 주인을 찾아라'), '퀘스트 발행을 껐는데 발행됨', r.quests.map((q) => q.title));
       // 확장 전체 끄기 → 저장·표시 멈춤, 켜기 버튼
       await clickPanel(page, '[data-role="room-settings"] [data-key="enabled"]');
       const off = await waitFor(async () => ({ ok: await shadow(page, "return !!r.querySelector('[data-role=\"room-off\"]:not([hidden])')") }), { label: '꺼짐 안내' });
@@ -128,27 +127,22 @@ export default [
       await clickPanel(page, '[data-role="room-off"] [data-act="room-on"]');
       await waitFor(async () => ({ ok: await shadow(page, "return r.querySelector('[data-role=\"room-off\"]').hidden") }), { label: '다시 켜짐' });
       await shot(page, 'M8-03-room-settings');
-      // 다른 방은 기본값
       const other = await readRoom(ctx, ROOMS.B);
       assert(!other.settings || other.settings.enabled !== false, '다른 방까지 꺼짐');
-      return { off: off.ok };
+      return { off: off.ok, settings: opts };
     },
   },
   {
     id: 'M8-04', ref: 'FR-19·US-15', name: '사용 기록이 기기 안에만 쌓이고(원문 없음) 옵션 화면에서 요약·내보내기·지우기가 된다',
     async run({ page, ctx, extId }) {
       await open(page);
-      await sendViaUI(page, '장부를 집어 든다');
-      await waitFor(async () => ({ ok: (await suggestState(page)).items.length > 0 }), { label: '후보' });
-      const cand = (await suggestState(page)).items.find((x) => x.name === '장부');
-      await clickPanel(page, `.cand[data-node-id="${cand.id}"]`);
-      await clickPanel(page, '.tab[data-tab="items"]');
-      await clickPanel(page, '.mem .recall-btn');
+      await say(page, ctx, '장부를 집어 든다');
+      await clickPanel(page, '.stop .recall-btn');
       const u = (await waitFor(async () => {
         const v = await usage(ctx);
-        return { ok: (v.counts.recall_mix || 0) >= 1 && (v.counts.cand_confirmed || 0) >= 1, value: v };
+        return { ok: (v.counts.recall_mix || 0) >= 1 && (v.counts.auto_recorded || 0) >= 1, value: v };
       }, { label: '사용 기록' })).value;
-      assert(u.counts.cand_created >= 2, '후보 생성 수 이상', u.counts);
+      assert(!Object.keys(u.counts).some((k) => /^cand_|tooltip/.test(k)), 'v3 항목(후보·툴팁)이 남음', u.counts);
       const raw = JSON.stringify(u);
       assert(!/장부|주모|치마폭/.test(raw), '사용 기록에 대화·기억 내용이 들어감', raw);
       await page.goto(`chrome-extension://${extId}/options/index.html`);
@@ -159,7 +153,8 @@ export default [
         }));
         return { ok: !!v.rate && v.rows.length > 5, value: v };
       }, { label: '옵션 요약' });
-      assert(/후보 확정률 \d+%/.test(sum.value.rate), '확정률 표시 이상', sum.value);
+      assert(/기록 유지율 100%/.test(sum.value.rate), '기록 유지율 표시 이상', sum.value);
+      assert(sum.value.rows.some((r) => r.startsWith('자동 기록') && r.endsWith('1')) && !sum.value.rows.some((r) => /후보|툴팁/.test(r)), '사용 기록 행 이상', sum.value.rows);
       assert(sum.value.rows.some((r) => r.startsWith('회상 넣기 · 혼합') && r.endsWith('1')), '회상 넣기 행 이상', sum.value.rows);
       const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#usage-export')]);
       assert(/^zeta-story-timeline-usage-\d{8}\.json$/.test(dl.suggestedFilename()), '내보내기 파일 이름 이상', dl.suggestedFilename());
@@ -199,7 +194,7 @@ export default [
       assert(recap.title.startsWith('지난 이야기') && recap.events.length === 3, '지난 이야기 이상', recap);
       assert(recap.events[2].includes('김 진사 소환') && recap.here.includes('관아'), '최근 사건·지금 위치 이상', recap);
       assert(recap.quests.length === 1 && recap.quests[0].includes('장부의 주인을 밝혀라') && recap.quests[0].includes('0/3'), '중요 퀘스트 이상', recap.quests);
-      assert(recap.top, '오른쪽 패널 맨 위가 아님');
+      assert(recap.top, '왼쪽 타임라인 맨 위가 아님');
       await page.waitForTimeout(300);
       await shot(page, 'M8-05-recap');
       await clickPanel(page, '[data-role="recap"] [data-act="recap-close"]');
@@ -234,25 +229,24 @@ export default [
     },
   },
   {
-    id: 'M8-07', ref: '성능', name: '기억 200개에서도 밑줄 계산이 메시지당 10ms 안에 끝난다',
+    id: 'M8-07', ref: '성능', name: '사건 200개가 있는 방에서도 답변 하나의 반영(합치기·기록·판정)이 20ms 안에 끝난다',
     async run({ page, ctx }) {
       await open(page);
       const emo = { speaker: '서술', emotion: 'anticipation', intensity: 1 };
       const nodes = Array.from({ length: 200 }, (_, i) => ({
-        id: `n-perf${i}`, kind: i % 2 ? 'item' : 'event', name: i === 0 ? '장부' : `기억${i}번`, aliases: [`별칭${i}`], summary: `요약 ${i}`, place: '', people: [], state: 'open', links: [],
-        quote: '', reinject: `기억 ${i}`, emotion: emo, appearances: [{ turn: 1, emotion: emo, place: '', quote: '', sourceId: `seed-${i}`, sourceHash: null, at: '2026-12-13T00:00:00Z' }],
-        status: 'confirmed', complete: false, createdAt: '2026-12-13T00:00:00Z', turn: 1, lastTurn: 1, suggestedTurn: 1,
+        id: `n-perf${i}`, kind: 'event', name: `사건${i}번`, aliases: [`별칭${i}`], summary: `요약 ${i}`, place: i % 7 ? '' : '주막', people: [], state: 'open', links: [],
+        quote: '', reinject: `사건 ${i}`, emotion: emo, appearances: [{ turn: 1 + (i % 30), emotion: emo, place: '', quote: '', sourceId: `seed-${i}`, sourceHash: null, at: '2026-12-13T00:00:00Z' }],
+        status: i % 5 ? 'confirmed' : 'suggested', recordedBy: 'auto', recordedTurn: 1 + (i % 30), importance: i % 5 ? 2 : 1, createdAt: '2026-12-13T00:00:00Z', turn: 1 + (i % 30), lastTurn: 1 + (i % 30), suggestedTurn: 1 + (i % 30),
       }));
-      await currentSW(ctx).evaluate((v) => chrome.storage.local.set({ [`zst:room:${v.roomId}`]: v }), { v: 3, roomId: ROOMS.A, turns: 1, messages: [], nodes, quests: [], updatedAt: null });
+      await currentSW(ctx).evaluate((v) => chrome.storage.local.set({ [`zst:room:${v.roomId}`]: v }), { v: 3, roomId: ROOMS.A, turns: 30, messages: [], nodes, quests: [], updatedAt: null });
       await page.reload();
       await waitConnected(page, ROOMS.A);
-      const perf = (await waitFor(async () => {
-        const v = await chatFrame(page).evaluate(() => ({ ms: Number(document.documentElement.dataset.zstMarkMs || 'NaN'), marks: Number(document.documentElement.dataset.zstMarks || '0'), msgs: Number(document.documentElement.dataset.zstMarkMsgs || '0') }));
-        return { ok: v.marks >= 3 && !Number.isNaN(v.ms), value: v };
-      }, { label: '밑줄 계산' })).value;
-      const per = perf.ms / Math.max(1, perf.msgs);
-      assert(per < 10, `메시지당 ${per.toFixed(2)}ms`, perf);
-      return { totalMs: perf.ms.toFixed(2), perMessageMs: per.toFixed(2), messages: perf.msgs, nodes: 200 };
+      await say(page, ctx, '장부를 집어 든다');
+      const ms = Number(await page.evaluate(() => document.documentElement.dataset.zstApplyMs));
+      assert(Number.isFinite(ms) && ms < 20, `반영 ${ms}ms`, ms);
+      const m = await memoryState(page);
+      assert(m.stations.length >= 160, '타임라인 표시 이상', m.stations.length);
+      return { applyMs: ms.toFixed(2), events: 200, stations: m.stations.length };
     },
   },
 ];

@@ -5,16 +5,17 @@ ZST.usage = (() => {
   const MAX_DAYS = 60;
   // 이름 → 화면 이름 (옵션 화면 요약 순서)
   const LABELS = Object.freeze({
-    cand_created: '후보 생성',
-    cand_confirmed: '후보 확정',
-    cand_dismissed: '후보 넘김',
-    cand_expired: '후보 사라짐',
+    auto_recorded: '자동 기록',
+    queued: '대기열에 둠',
+    queue_promoted: '다시 등장으로 기록',
+    queue_dropped: '대기열에서 버림',
+    auto_deleted: '자동 기록 지움',
     manual_added: '직접 기억하기',
-    tooltip_open: '사연 툴팁 열람',
+    manual_deleted: '직접 기억 지움',
     recall_mix: '회상 넣기 · 혼합',
     recall_summary: '회상 넣기 · 요약',
     recall_quote: '회상 넣기 · 원문',
-    quest_offered: '퀘스트 제안',
+    quest_offered: '퀘스트 발행',
     quest_accepted: '퀘스트 수락',
     quest_later: '퀘스트 나중에',
     quest_declined: '퀘스트 거절',
@@ -54,7 +55,9 @@ ZST.usage = (() => {
   function summary(u) {
     const c = u.counts || {};
     const g = (k) => c[k] || 0;
-    const rate = g('cand_created') ? Math.round((g('cand_confirmed') / g('cand_created')) * 100) : null;
+    // 기록 유지율 = 1 − 지움 ÷ 자동 기록(다시 등장 포함). 자동 기록이 얼마나 맞았는지 본다(FR-19, v4).
+    const made = g('auto_recorded') + g('queue_promoted');
+    const rate = made ? Math.max(0, Math.round((1 - g('auto_deleted') / made) * 100)) : null;
     return {
       since: u.since,
       rate,

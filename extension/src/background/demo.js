@@ -1,4 +1,4 @@
-// 데모 추출기 (D22, v3 D52): 고정 사전으로 사건·물품 후보와 화자별 감정 태그를 만든다. 네트워크를 쓰지 않는다.
+// 데모 추출기 (D22, v3 D52, v4 D84): 고정 사전으로 사건(중요도 포함)과 화자별 감정 태그를 만든다. 네트워크를 쓰지 않는다.
 ZST.demo = (() => {
   const L = ZST.DEMO_LEXICON;
   const NARR = () => ZST.NARRATOR;
@@ -37,8 +37,7 @@ ZST.demo = (() => {
   };
 
   // score: 문장(또는 블록) → { emotion, intensity } | null. 기본은 사전, 온디바이스 모델이 있으면 모델 결과(D34)
-  // opts.manual: 사용자가 고른 글(FR-04)이라 감정·사건과 얽히지 않은 물품도 낸다
-  const extract = (input, score = scoreEmotion, opts = {}) => {
+  const extract = (input, score = scoreEmotion) => {
     const { segs, full, sents } = prepare(input);
 
     // 화자별 감정 태그 (FR-14). 한 화자에 여러 블록이면 가장 강한 것.
@@ -64,86 +63,60 @@ ZST.demo = (() => {
     const msgPlace = placeIn(full);
     const nodes = [];
 
-    // 1) 시나리오 장면 → 사건
-    const fired = [];
+    // 1) 시나리오 장면 → 사건(중요도 3: 바로 기록, D84)
     L.beats.forEach((b) => {
       if (!beatHit(b, full)) return;
       const sent = sents.find((s) => b.any.some((w) => s.text.includes(w)) && b.all.some((w) => s.text.includes(w)))
         || sents.find((s) => b.any.some((w) => s.text.includes(w))) || sents[0];
       const e = emoOf(sent, b.emotion);
       const place = placeIn(sent.text) || msgPlace || b.place;
-      fired.push({ beat: b, e, place });
       nodes.push({
         kind: 'event', name: b.name, aliases: [], summary: b.summary, place, people: [...b.people], state: 'open',
-        links: [...b.items], quote: sent.text, emotion: e, reinject: eventPhrase(b.summary), order: sent.order,
+        links: [...(b.links || [])], quote: sent.text, emotion: e, reinject: eventPhrase(b.summary), importance: 3, order: sent.order,
       });
     });
 
-    // 2) 일반 사건 낱말
+    // 2) 일반 사건 낱말(중요도 1: 대기열, 10턴 안에 다시 나오면 기록)
     L.events.forEach((ev) => {
       const sent = sents.find((s) => mentions(s.text, ev));
       if (!sent) return;
       nodes.push({
         kind: 'event', name: ev.name, aliases: [...ev.aliases], summary: sent.text.slice(0, 80), place: placeIn(sent.text) || msgPlace,
-        people: [], state: 'open', links: [], quote: sent.text, emotion: emoOf(sent), reinject: sent.text.slice(0, 80), order: 100000 + sent.order,
-      });
-    });
-
-    // 3) 물품: 그 답변의 사건이나 문장 감정과 얽힌 것만 (FR-02)
-    L.items.forEach((it) => {
-      const sent = sents.find((s) => mentions(s.text, it));
-      if (!sent) return;
-      const own = score(sent.text);
-      const beat = fired.find((f) => f.beat.items.includes(it.name)) || null;
-      const scene = beat || fired[0] || null;
-      if (!own && !scene && !opts.manual) return;
-      const e = own ? emoOf(sent) : scene ? { ...scene.e } : emoOf(sent);
-      const actor = e.speaker !== NARR() ? e.speaker : actorIn(sent.text);
-      // 대표 대사: 감정의 주인(없으면 아무 인물)의 대사 첫 문장, 대사가 없으면 물품이 나온 문장
-      const line = sents.find((s) => s.speaker !== NARR() && s.speaker === actor) || sents.find((s) => s.speaker !== NARR());
-      const verb = (beat && beat.beat.verb) || '다루던';
-      nodes.push({
-        kind: 'item', name: it.name, aliases: [...it.aliases], summary: it.story || sent.text.slice(0, 80),
-        place: (scene && scene.place) || placeIn(sent.text) || msgPlace, people: [], state: 'open',
-        links: scene ? [scene.beat.name] : [], quote: (line || sent).text, emotion: e,
-        reinject: `${actor ? ZST.josa(actor, '이', '가') + ' ' : ''}${ZST.EMO.info[e.emotion].adverb} ${verb} ${it.name}`,
-        order: (it.scenario ? 0 : 100000) + sent.order + 0.5,
+        people: [], state: 'open', links: [], quote: sent.text, emotion: emoOf(sent), reinject: sent.text.slice(0, 80), importance: 1, order: 100000 + sent.order,
       });
     });
 
     return { emotions, nodes };
   };
 
-  // FR-04 수동 추가: 사용자가 고른 글 → 기억 1개 초안. 사전에 있으면 그 항목, 없으면 글 길이로 종류를 짐작한다.
+  // FR-04 직접 기억하기: 사용자가 고른 글 → 사건 1개 초안. 사전 장면이면 그 장면, 아니면 고른 글로 만든다.
+  // 고른 글이 물건·사람 이름처럼 짧으면 그 글을 이름으로, 그 글이 든 문장을 사연으로 쓴다.
   const manual = ({ selection, segments, text, place }, score = scoreEmotion) => {
     const sel = ZST.norm(selection);
     const { segs, full } = prepare({ segments, text });
     const seg = segs.find((s) => s.text.includes(sel.slice(0, 30))) || { speaker: NARR(), text: sel };
     const sentence = sentences(seg.text).find((t) => t.includes(sel.slice(0, 20)) || sel.includes(t)) || sel;
-    const r = extract({ segments: [{ speaker: seg.speaker === NARR() ? null : seg.speaker, text: sel }] }, score, { manual: true });
-    const short = sel.length <= 12 && !/[.!?…]/.test(sel);
-    const pick = (short ? r.nodes.find((n) => n.kind === 'item') : r.nodes.find((n) => n.kind === 'event')) || r.nodes[0];
+    const r = extract({ segments: [{ speaker: seg.speaker === NARR() ? null : seg.speaker, text: sel.length < sentence.length ? sentence : sel }] }, score);
+    const pick = r.nodes[0];
     const own = score(sel) || score(sentence);
     const speaker = seg.speaker !== NARR() ? seg.speaker : actorIn(sentence) || NARR();
     const emotion = own ? { speaker, ...own } : { speaker, emotion: 'anticipation', intensity: 1 };
     if (pick) {
-      // 고른 글이 짧으면 감정·원문은 그 글이 든 문장에서 가져온다
-      const e = score(sel) ? pick.emotion : emotion;
-      const actor = e.speaker !== NARR() ? e.speaker : null;
       return {
         ...pick,
         place: pick.place || placeIn(full) || place || '',
         quote: sentence.length > sel.length ? sentence : pick.quote,
-        emotion: e,
-        reinject: pick.kind === 'item' ? `${actor ? ZST.josa(actor, '이', '가') + ' ' : ''}${ZST.EMO.info[e.emotion].adverb} 다루던 ${pick.name}` : pick.reinject,
+        importance: 3,
       };
     }
     const where = placeIn(sentence) || placeIn(full) || place || '';
-    if (short) {
-      return { kind: 'item', name: sel, aliases: [], summary: sentence.slice(0, 80), place: where, people: [], state: 'open', links: [], quote: sentence, emotion, reinject: sel };
-    }
-    const name = sel.split(/\s+/).slice(0, 3).join(' ').slice(0, 16);
-    return { kind: 'event', name, aliases: [], summary: sel.slice(0, 80), place: where, people: actorIn(sel) ? [actorIn(sel)] : [], state: 'open', links: [], quote: sentence, emotion, reinject: sel.slice(0, 80) };
+    const short = sel.length <= 12 && !/[.!?…]/.test(sel);
+    const name = short ? sel : sel.split(/\s+/).slice(0, 3).join(' ').slice(0, 16);
+    const summary = (short ? sentence : sel).slice(0, 80);
+    return {
+      kind: 'event', name, aliases: [], summary, place: where, people: actorIn(sentence) ? [actorIn(sentence)] : [], state: 'open',
+      links: [], quote: sentence, emotion, reinject: summary, importance: 3,
+    };
   };
 
   return { extract, manual, scoreEmotion, sentences, placeIn };

@@ -1,7 +1,7 @@
-// M3 추출·감정 태깅: FR-02(노드 추출), FR-14(감정 분류 태깅), 데모 모드, 옵션 화면(API 키·동의)
+// M3 추출·감정 태깅: FR-02(사건 추출·중요도), FR-03(자동 기록), FR-14(감정 분류 태깅), 데모 모드, 옵션 화면(API 키·동의)
 import {
   ROOMS, URLS, waitFor, waitConnected, shot, assert,
-  chatFrame, readRoom, sendViaUI, apiMock, claudeReply, setSettings, suggestState,
+  chatFrame, readRoom, sendViaUI, apiMock, claudeReply, setSettings, suggestState, memoryState,
 } from '../harness.mjs';
 
 const EMO = ['joy', 'trust', 'fear', 'surprise', 'sadness', 'disgust', 'anger', 'anticipation'];
@@ -25,73 +25,65 @@ const lastAi = (room) => room.messages.filter((m) => m.role === 'ai').pop();
 
 export default [
   {
-    id: 'M3-01', ref: 'FR-02·FR-14', name: '데모 모드: 답변이 끝나면 후보 0~3개와 화자별 감정 태그를 만들고, 외부로 보내지 않는다',
+    id: 'M3-01', ref: 'FR-02·FR-03·FR-14', name: '데모 모드: 답변이 끝나면 이야기를 바꾼 사건이 감정과 함께 타임라인에 바로 기록되고, 외부로 보내지 않는다',
     async run({ page, ctx }) {
       await open(page);
       await sendViaUI(page, '장부를 집어 든다');
       const { value: s } = await waitExtract(page);
       const room = await readRoom(ctx, ROOMS.A);
       const ai = lastAi(room);
-      const nodes = room.nodes.filter((n) => n.status === 'suggested');
-      assert(nodes.length >= 1 && nodes.length <= 3, '후보 수가 0~3 밖이거나 0개', nodes.map((n) => n.name));
-      assert(nodes.every((n) => n.kind === 'event' || n.kind === 'item'), 'v3 종류(사건·물품) 밖의 후보', nodes.map((n) => n.kind));
-      const book = nodes.find((n) => n.name === '장부');
-      assert(book && book.kind === 'item', '장부 후보 없음/종류 이상', nodes);
-      const ev = nodes.find((n) => n.kind === 'event');
-      assert(ev && ev.name === '장부 감추기' && ev.place === '주막' && ev.state === 'open' && ev.links.includes('장부'), '사건 후보(장부 감추기) 필드 이상', ev);
-      for (const n of nodes) {
-        assert(ai.text.includes(n.quote) || ai.segments.some((g) => g.text.includes(n.quote)), '원문 일부가 실제 원문에 없음', n);
-        assert(n.appearances.length === 1 && n.appearances[0].turn === ai.turn, '등장 기록 이상', n.appearances);
-        assert(EMO.includes(n.emotion.emotion) && [1, 2, 3].includes(n.emotion.intensity), '노드 감정 태그 이상', n.emotion);
-        assert(n.reinject && n.summary && n.sourceId === ai.id && n.turn === ai.turn && n.source === 'demo', '노드 필드 이상', n);
-      }
-      assert(book.emotion.emotion === 'fear' && book.emotion.speaker === '주모', '장부 장면 감정(주모·두려움) 이상', book.emotion);
-      assert(/주모가 두려워하며 감추던 장부/.test(book.reinject), '회상 구절에 당시 감정이 없음', book.reinject);
+      assert(room.nodes.length >= 1 && room.nodes.length <= 3, '사건 수가 1~3 밖', room.nodes.map((n) => n.name));
+      assert(room.nodes.every((n) => n.kind === 'event'), '사건 밖의 종류가 생김(v4는 사건만)', room.nodes.map((n) => n.kind));
+      const ev = room.nodes.find((n) => n.name === '장부 감추기');
+      assert(ev && ev.status === 'confirmed' && ev.recordedBy === 'auto' && ev.importance === 3, '사건이 타임라인에 바로 기록되지 않음', ev);
+      assert(ev.place === '주막' && ev.state === 'open' && ev.people.includes('주모'), '사건 필드 이상', ev);
+      assert(ai.text.includes(ev.quote) || ai.segments.some((g) => g.text.includes(ev.quote)), '원문 일부가 실제 원문에 없음', ev.quote);
+      assert(ev.appearances.length === 1 && ev.appearances[0].turn === ai.turn && ev.recordedTurn === ai.turn, '등장 기록 이상', ev.appearances);
+      assert(EMO.includes(ev.emotion.emotion) && [1, 2, 3].includes(ev.emotion.intensity) && ev.emotion.speaker === '주모' && ev.emotion.emotion === 'fear', '사건 감정 태그 이상', ev.emotion);
+      assert(ev.reinject && ev.summary && ev.sourceId === ai.id && ev.source === 'demo', '사건 필드 이상', ev);
       const jumo = (ai.emotions || []).find((e) => e.speaker === '주모');
       assert(jumo && jumo.emotion === 'fear', '답변 감정 태그에 주모(두려움) 없음', ai.emotions);
       assert(ai.segments && ai.segments.some((g) => g.speaker === '주모') && ai.segments.some((g) => g.speaker === null), '서술·대사 블록 분리 이상', ai.segments);
       assert(apiMock.calls.length === 0, '데모 모드에서 외부 API 요청이 나감', apiMock.calls.map((c) => c.url));
-      assert(s.count === String(nodes.length) && s.items.length === nodes.length, '패널 개수·목록 불일치', s);
-      assert(/데모 모드 · 후보 \d개 찾음/.test(s.extract), '추출 상태 표시 이상', s.extract);
-      const it = s.items.find((x) => x.name === '장부');
-      assert(it.kind === '물품' && it.emo === '두려움 ' + book.emotion.intensity && it.who === '주모', '패널 항목 표시 이상', it);
-      assert(it.border === 'rgb(63, 191, 143)', '감정 색(두려움) 테두리 이상', it.border);
+      assert(s.extract === '데모 모드 · 새로 기록 1개', '추출 상태 표시 이상', s.extract);
+      const m = await memoryState(page);
+      const st = m.stations.find((x) => x.name === '장부 감추기');
+      assert(st && st.fresh === '새로 기록됨' && st.border === 'rgb(63, 191, 143)' && m.draftInLeft, '타임라인의 새로 기록됨 강조·감정 색 이상', st);
       await shot(page, 'm3-01-demo');
-      return s.items.map((x) => `${x.kind}:${x.name}(${x.emo})`).join(', ');
+      return `${room.nodes.map((n) => `${n.name}(중요도 ${n.importance}, ${n.emotion.emotion})`).join(', ')} · ${s.extract}`;
     },
   },
   {
-    id: 'M3-02', ref: 'FR-02', name: '같은 이름이 다시 나와도 후보를 중복으로 만들지 않는다',
+    id: 'M3-02', ref: 'FR-02·FR-08', name: '같은 사건이 다시 나오면 새로 기록하지 않고 다시 등장으로 쌓는다',
     async run({ page, ctx }) {
       await open(page);
       await sendViaUI(page, '첫째 행동');
       await waitExtract(page);
       await sendViaUI(page, '둘째 행동');
-      await waitFor(async () => {
+      const { value: s } = await waitFor(async () => {
         const r = await readRoom(ctx, ROOMS.A);
-        return { ok: r.messages.filter((m) => m.role === 'ai' && m.extract).length === 2 };
+        const v = await suggestState(page);
+        return { ok: r.messages.filter((m) => m.role === 'ai' && m.extract).length === 2 && v.extractState === 'done', value: v };
       }, { label: '두 번째 추출 완료', timeout: 12000 });
       const r = await readRoom(ctx, ROOMS.A);
       const names = r.nodes.map((n) => n.name);
-      assert(new Set(names).size === names.length, '같은 이름 노드 중복', names);
-      const [first, second] = r.messages.filter((m) => m.role === 'ai');
-      const firstNames = r.nodes.filter((n) => n.sourceId === first.id).map((n) => n.name);
-      const secondNames = r.nodes.filter((n) => n.sourceId === second.id).map((n) => n.name);
-      // 두 답변 모두 같은 장면이다. 두 번째 답변은 새 후보를 만들지 않고 같은 기억에 등장 기록을 더한다(FR-08)
-      assert(second.extract.status === 'done' && firstNames.includes('장부') && !secondNames.some((n) => firstNames.includes(n)), '두 번째 답변에서 같은 이름 후보가 다시 생김', { firstNames, secondNames });
-      const book = r.nodes.find((n) => n.name === '장부');
-      assert(book.appearances.map((a) => a.turn).join() === '1,2', '같은 기억에 등장 기록이 쌓이지 않음', book.appearances);
-      return `1번째 ${firstNames.join(', ')} · 2번째 새 후보 ${secondNames.join(', ') || '없음'}`;
+      assert(new Set(names).size === names.length, '같은 이름 사건 중복', names);
+      const ev = r.nodes.find((n) => n.name === '장부 감추기');
+      assert(ev.appearances.map((a) => a.turn).join() === '1,2' && ev.recordedTurn === 1, '같은 사건에 다시 등장이 쌓이지 않음', ev.appearances);
+      assert(s.extract === '데모 모드 · 다시 등장 1개', '다시 등장 표시 이상', s.extract);
+      const m = await memoryState(page);
+      assert(m.stations.length === 1 && m.stations[0].turn === '1턴 · 2턴 다시 등장' && !m.stations[0].fresh, '역 표시(다시 등장) 이상', m.stations);
+      return `${ev.name} 등장 ${ev.appearances.map((a) => `${a.turn}턴`).join(', ')} · ${s.extract}`;
     },
   },
   {
-    id: 'M3-03', ref: 'FR-02·FR-14', name: '답변을 다시 생성하면 그 답변의 제안 후보를 새 결과로 바꾼다',
+    id: 'M3-03', ref: 'FR-02·FR-14', name: '답변을 다시 생성하면 그 답변에서만 나온 자동 기록을 지우고 새 결과로 바꾼다',
     async run({ page, ctx }) {
       await open(page);
       await sendViaUI(page, '주모를 다그친다');
       await waitExtract(page);
       const before = await readRoom(ctx, ROOMS.A);
-      assert(before.nodes.find((n) => n.name === '장부').emotion.emotion === 'fear', '전제: 처음 장부는 두려움');
+      assert(before.nodes.some((n) => n.name === '장부 감추기' && n.status === 'confirmed'), '전제: 장부 감추기 기록');
       await chatFrame(page).evaluate(() => window.__mock.regenerate());
       const { value: r } = await waitFor(async () => {
         const v = await readRoom(ctx, ROOMS.A);
@@ -99,26 +91,26 @@ export default [
         return { ok: ai.text.startsWith('(다시 생성)') && ai.extract && ai.extract.status === 'done', value: v };
       }, { label: '다시 생성 후 추출', timeout: 12000 });
       const ai = lastAi(r);
-      const books = r.nodes.filter((n) => n.name === '장부');
-      assert(books.length === 1 && books[0].emotion.emotion === 'anger' && books[0].sourceHash === ai.hash, '다시 생성한 답변의 장부(분노)로 바뀌지 않음', books);
-      assert(!r.nodes.some((n) => n.sourceHash !== ai.hash), '예전 답변의 제안 후보가 남음', r.nodes.map((n) => [n.name, n.sourceHash]));
+      assert(!r.nodes.some((n) => n.sourceHash !== ai.hash), '예전 답변에서만 나온 자동 기록이 남음', r.nodes.map((n) => [n.name, n.sourceHash]));
       assert((ai.emotions || []).some((e) => e.emotion === 'anger'), '다시 생성한 답변의 감정 태그 이상', ai.emotions);
-      return `장부: 두려움 → ${books[0].emotion.emotion} ${books[0].emotion.intensity}`;
+      const m = await waitFor(async () => { const v = await memoryState(page); return { ok: v.stations.length === 0, value: v }; }, { label: '타임라인에서 빠짐' });
+      return `다시 생성 → 기록 ${r.nodes.length}개 · 감정 ${ai.emotions.map((e) => e.emotion).join(',')} · 역 ${m.value.stations.length}개`;
     },
   },
   {
-    id: 'M3-04', ref: 'FR-02·FR-14', name: 'Claude 모드: 요청 형식(키·버전·JSON 스키마·대체 모델)과 결과 검사(최대 3개·원문 보정·강도순)',
+    id: 'M3-04', ref: 'FR-02·FR-03·FR-14', name: 'Claude 모드: 요청 형식(키·버전·JSON 스키마·중요도·대체 모델)과 결과 검사(사건만·최대 3개·원문 보정·중요도순·대기열)',
     async run({ page, ctx }) {
       await setSettings(ctx, CLAUDE);
+      const ev = (o) => ({ aliases: [], place: '', people: [], state: 'open', links: [], speaker: '서술', emotion: 'fear', intensity: 1, reinject: o.name, summary: o.name, importance: 2, ...o });
       apiMock.handler = (c) => c.path === '/v1/messages' ? claudeReply({
         emotions: [{ speaker: '주모', emotion: 'fear', intensity: 3 }, { speaker: '서술', emotion: 'rage', intensity: 2 }],
         nodes: [
-          { kind: 'item', name: '수결', aliases: [], summary: '김 진사의 서명', place: '', people: [], state: 'open', links: ['장부'], quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '서술', emotion: 'surprise', intensity: 1, reinject: '장부에 남은 김 진사의 수결' },
-          { kind: 'item', name: '장부', aliases: ['외상 장부'], summary: '외상 장부', place: '주막', people: [], state: 'open', links: ['장부 감추기'], quote: '주모가 장부를 감췄다(원문에 없는 문장)', speaker: '주모', emotion: 'fear', intensity: 3, reinject: '주모가 두려워하며 감추던 장부' },
-          { kind: 'event', name: '장부 감추기', aliases: [], summary: '주모가 장부를 치마폭에 감췄다', place: '주막', people: ['주모'], state: 'open', links: ['장부'], quote: '주모가 몸을 벌벌 떨며 장부를 치마폭에 감춘다.', speaker: '주모', emotion: 'fear', intensity: 2, reinject: '주모가 장부를 감췄던 일' },
-          { kind: 'person', name: '김 진사', summary: '외상을 진 양반', quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '서술', emotion: 'anticipation', intensity: 2, reinject: '외상을 진 김 진사' },
-          { kind: 'event', name: '부엌 도주', aliases: [], summary: '주모가 부엌으로 달아났다', place: '', people: [], state: 'open', links: [], quote: '없음', speaker: '서술', emotion: 'fear', intensity: 1, reinject: '부엌' },
-          { kind: 'monster', name: '이상한 종류', summary: 'x', quote: 'x', speaker: 'x', emotion: 'fear', intensity: 1, reinject: 'x' },
+          ev({ name: '수결 발견', summary: '장부에서 김 진사의 수결을 보았다', quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', emotion: 'surprise', importance: 1 }),
+          { kind: 'item', name: '장부', aliases: [], summary: '외상 장부', quote: '장부', speaker: '주모', emotion: 'fear', intensity: 3, reinject: '장부', importance: 3 },
+          ev({ name: '장부 감추기', summary: '주모가 장부를 치마폭에 감췄다', place: '주막', people: ['주모'], quote: '주모가 장부를 감췄다(원문에 없는 문장)', speaker: '주모', intensity: 2, importance: 3 }),
+          { kind: 'person', name: '김 진사', summary: '외상을 진 양반', quote: 'x', speaker: '서술', emotion: 'anticipation', intensity: 2, reinject: 'x' },
+          ev({ name: '부엌 도주', quote: '없음', intensity: 3, importance: 2 }),
+          ev({ name: '네 번째 사건', quote: '없음', importance: 1 }),
         ],
       }) : { status: 404, json: {} };
       await open(page);
@@ -131,7 +123,8 @@ export default [
       assert(h['anthropic-beta'] === 'server-side-fallback-2026-07-01' && call.body.fallbacks === 'default', 'Opus 대체 모델 설정 이상', { beta: h['anthropic-beta'], fb: call.body.fallbacks });
       assert(call.body.model === 'claude-opus-5-5' && call.body.output_config.format.type === 'json_schema' && !('temperature' in call.body), '요청 본문 이상', call.body);
       const nodeSchema = call.body.output_config.format.schema.properties.nodes.items;
-      assert(nodeSchema.properties.kind.enum.join() === 'event,item' && ['place', 'people', 'state', 'links', 'aliases'].every((k) => nodeSchema.required.includes(k)), 'v3 스키마(사건·물품 필드) 아님', nodeSchema);
+      assert(!nodeSchema.properties.kind && nodeSchema.properties.importance.enum.join() === '1,2,3' && ['place', 'people', 'state', 'links', 'aliases', 'importance'].every((k) => nodeSchema.required.includes(k)), 'v4 스키마(사건만·중요도) 아님', nodeSchema);
+      assert(/사건만 고른다/.test(call.body.system) && /importance: 3 = /.test(call.body.system) && /바로 타임라인에 들어간다/.test(call.body.system), '지시문에 사건만·중요도·자동 기록 설명 없음');
       const content = call.body.messages[0].content;
       assert(/\[주모\] "이, 이건/.test(content) && /\[서술\]/.test(content) && /장부를 보여 달라고 한다/.test(content), '요청에 화자 표시·직전 메시지 없음', content);
       assert(/# 이미 있는 기억\n\(없음\)/.test(content) && /# 지금 위치/.test(content), '요청에 이미 있는 기억·지금 위치 없음', content);
@@ -139,14 +132,15 @@ export default [
 
       const r = await readRoom(ctx, ROOMS.A);
       const ai = lastAi(r);
-      const nodes = r.nodes;
-      assert(nodes.length === 3 && nodes.some((n) => n.name === '장부 감추기' && n.kind === 'event' && n.place === '주막'), '최대 3개 제한 위반 또는 사건 누락', nodes.map((n) => n.name));
-      assert(nodes[0].name === '장부' && nodes[0].emotion.intensity === 3, '강도순 정렬 위반', nodes.map((n) => [n.name, n.emotion.intensity]));
-      assert(!nodes.some((n) => n.name === '이상한 종류' || n.name === '김 진사'), '잘못된 종류·인물 노드를 걸러내지 못함', nodes.map((n) => n.name));
-      assert(nodes.every((n) => ai.text.includes(n.quote) && n.source === 'claude'), '원문 보정 실패', nodes.map((n) => n.quote));
+      const names = r.nodes.map((n) => `${n.name}:${n.status}`);
+      assert(names.join() === '장부 감추기:confirmed,부엌 도주:confirmed,수결 발견:suggested', '중요도순 3개·자동 기록·대기열 이상', names);
+      assert(!r.nodes.some((n) => ['장부', '김 진사', '네 번째 사건'].includes(n.name)), '물품·인물·넷째 사건을 걸러내지 못함', names);
+      assert(r.nodes.every((n) => ai.text.includes(n.quote) && n.source === 'claude' && n.kind === 'event'), '원문 보정 실패', r.nodes.map((n) => n.quote));
       assert(ai.emotions.length === 1 && ai.emotions[0].speaker === '주모', '잘못된 감정 값을 걸러내지 못함', ai.emotions);
-      assert(/^Claude · 후보 3개 찾음$/.test(s.extract), '추출 상태 표시 이상', s.extract);
-      return `${nodes.map((n) => n.name).join(', ')} · ${s.extract}`;
+      assert(s.extract === 'Claude · 새로 기록 2개' && s.queued === 1, '추출 상태·대기열 수 이상', s);
+      const m = await memoryState(page);
+      assert(m.stations.length === 2 && !m.stations.some((x) => x.name === '수결 발견'), '대기열 사건이 타임라인에 보임', m.stations.map((x) => x.name));
+      return `${names.join(', ')} · ${s.extract}`;
     },
   },
   {
@@ -159,7 +153,7 @@ export default [
       const { value: s1 } = await waitExtract(page, 'error');
       assert(/API 키가 올바르지 않아요/.test(s1.extract), '401 안내 이상', s1.extract);
       let r = await readRoom(ctx, ROOMS.A);
-      assert(r.nodes.length === 0 && lastAi(r).extract.code === 'auth', '오류인데 후보가 생김(데모로 바뀜 의심)', r.nodes);
+      assert(r.nodes.length === 0 && lastAi(r).extract.code === 'auth', '오류인데 사건이 기록됨(데모로 바뀜 의심)', r.nodes);
 
       apiMock.handler = () => claudeReply({ emotions: [], nodes: [] }, { stop_reason: 'refusal' });
       await sendViaUI(page, '둘째 행동');
