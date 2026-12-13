@@ -570,6 +570,7 @@ ZST.store = (() => {
       active: qs.filter((q) => q.status === 'active' && !q.starred),
       later: qs.filter((q) => q.status === 'later').sort(byOffer),
       clearCard: pending ? ZST.quests.clearCard(room, pending) : null,
+      clearQuest: pending || null, // 클리어 카드를 띄우기 전에 모두 체크된 진행 카드를 잠깐 보여 줄 때 쓴다
       cleared: qs.filter((q) => q.status === 'cleared').length,
     };
   }

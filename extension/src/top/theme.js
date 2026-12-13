@@ -241,6 +241,13 @@ ZST.theme = (() => {
     .cond-turn { margin-left: auto; flex: none; font-size: 10px; color: ${t.muted}; }
     .bar { height: 4px; border-radius: 2px; background: ${t.elevated}; margin-top: 10px; overflow: hidden; }
     .bar i { display: block; height: 100%; background: ${t.accent}; border-radius: 2px; transition: width .6s ${t.ease}; }
+    /* 방금 모든 조건이 채워진 퀘스트: 체크된 모습을 잠깐 보여 준 뒤 클리어 카드로 넘어간다(D93) */
+    .quest.finishing { border-color: ${t.success}; pointer-events: none; }
+    .quest.finishing .q-k { color: ${t.success}; }
+    .quest.finishing .bar i { background: ${t.success}; }
+    .quest.finishing .conds li.just .box { animation: check-pop .5s ${t.ease}; }
+    @keyframes check-pop { 0% { transform: scale(.4); } 60% { transform: scale(1.3); } 100% { transform: scale(1); } }
+    @media (prefers-reduced-motion: reduce) { .quest.finishing .conds li.just .box { animation: none; } }
     .later-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
     .later { display: flex; align-items: center; gap: 6px; padding: 8px 10px; border-radius: ${t.radiusMd}; background: ${t.bg}; border: 1px dashed ${t.line2 || 'rgba(255,255,255,.1)'}; }
     .later-title { flex: 1; min-width: 0; font-size: 12px; color: ${t.text2}; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

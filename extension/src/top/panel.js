@@ -487,17 +487,17 @@ ZST.panel = (() => {
         h('button', { type: 'button', class: 'btn sm primary', data: { act: 'accept' }, onclick: (e) => { state.openQuests.add(q.id); call('onQuestAccept', q.id)(e); } }, '수락')));
   }
 
-  function activeCard(q, pinned) {
+  function activeCard(q, pinned, finishing = false) {
     const done = q.conds.filter((c) => c.done).length;
-    const open = pinned || state.openQuests.has(q.id);
+    const open = pinned || finishing || state.openQuests.has(q.id);
     const pct = Math.round((done / q.conds.length) * 100);
     const toggleOpen = () => {
       if (pinned) return;
       if (state.openQuests.has(q.id)) state.openQuests.delete(q.id); else state.openQuests.add(q.id);
       renderQuests();
     };
-    return h('article', { class: `quest active${pinned ? ' pinned' : ''}${open ? ' open' : ''}${enter(`a:${q.id}`)}`, data: { questId: q.id, status: 'active' } },
-      h('div', { class: 'q-k' }, h('span', { class: 'ico-s', html: ICON.quest }), pinned ? '중요 퀘스트' : '진행 중인 퀘스트',
+    return h('article', { class: `quest active${pinned ? ' pinned' : ''}${open ? ' open' : ''}${finishing ? ' finishing' : ''}${enter(`a:${q.id}`)}`, data: { questId: q.id, status: finishing ? 'finishing' : 'active' } },
+      h('div', { class: 'q-k' }, h('span', { class: 'ico-s', html: ICON.quest }), finishing ? '조건을 모두 채웠어요!' : pinned ? '중요 퀘스트' : '진행 중인 퀘스트',
         h('span', { class: 'q-count' }, `${done}/${q.conds.length}`),
         h('button', {
           type: 'button', class: `star${q.starred ? ' on' : ''}`, html: ICON.star, data: { act: 'star' }, 'aria-pressed': String(!!q.starred),
@@ -510,13 +510,13 @@ ZST.panel = (() => {
       open ? [
         q.desc ? h('div', { class: 'q-desc' }, q.desc) : null,
         h('ul', { class: 'conds' }, q.conds.map((c) => h('li', {
-          class: c.done ? 'ok' : '', role: 'checkbox', tabindex: '0', 'aria-checked': String(c.done), data: { cond: String(c.id), manual: c.manual ? '1' : '' },
+          class: `${c.done ? 'ok' : ''}${finishing && c.done && c.doneTurn === q.clearedTurn ? ' just' : ''}`, role: 'checkbox', tabindex: '0', 'aria-checked': String(c.done), data: { cond: String(c.id), manual: c.manual ? '1' : '' },
           title: c.manual ? '손으로 바꾼 조건이에요' : c.done ? `${c.doneTurn}턴에 이뤄졌어요` : '눌러서 직접 체크해요',
           onclick: call('onCondToggle', q.id, c.id),
           onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); call('onCondToggle', q.id, c.id)(e); } },
         }, h('span', { class: 'box' }), h('span', { class: 'cond-text' }, c.text), c.done && c.doneTurn ? h('span', { class: 'cond-turn' }, `${c.doneTurn}턴`) : null))),
         materialChips(q),
-        h('div', { class: 'acts' },
+        finishing ? null : h('div', { class: 'acts' },
           h('button', { type: 'button', class: 'btn sm ghost', data: { act: 'abandon' }, onclick: call('onQuestAbandon', q.id) }, '포기'),
           q.start && !q.startUsed
             ? h('button', { type: 'button', class: 'btn sm primary', data: { act: 'start' }, onclick: call('onQuestText', q.id, 'start') }, '시작 문장 넣기')
@@ -534,18 +534,21 @@ ZST.panel = (() => {
   function renderQuests() {
     if (!root) return;
     const Q = (state.view && state.view.quests) || { pinned: [], offers: [], active: [], later: [] };
+    const hold = clearHold && Q.clearQuest && Q.clearQuest.id === clearHold ? Q.clearQuest : null; // 방금 클리어: 체크된 모습을 잠깐 남긴다
+    const pinned = hold && hold.starred ? [...Q.pinned, hold] : Q.pinned;
+    const active = hold && !hold.starred ? [...Q.active, hold] : Q.active;
     const pin = $('[data-role="quests-pinned"]');
-    pin.replaceChildren(...Q.pinned.map((q) => activeCard(q, true)));
-    pin.hidden = !Q.pinned.length;
+    pin.replaceChildren(...pinned.map((q) => activeCard(q, true, q === hold)));
+    pin.hidden = !pinned.length;
     const box = $('[data-role="quests"]');
     const parts = [];
     if (Q.offers.length) parts.push(h('div', { class: 'sec' }, '새 퀘스트'), ...Q.offers.map(offerCard));
-    if (Q.active.length) parts.push(h('div', { class: 'sec' }, '진행 중인 퀘스트'), ...Q.active.map((q) => activeCard(q, false)));
+    if (active.length) parts.push(h('div', { class: 'sec' }, '진행 중인 퀘스트'), ...active.map((q) => activeCard(q, false, q === hold)));
     if (Q.later.length) parts.push(h('div', { class: 'sec' }, '나중에 볼 퀘스트'), h('ul', { class: 'later-list' }, Q.later.map(laterRow)));
     box.replaceChildren(...parts);
     box.hidden = !parts.length;
     const off = !!(state.view && state.view.settings && !state.view.settings.enabled);
-    $('[data-role="quest-empty"]').hidden = !!(parts.length || Q.pinned.length);
+    $('[data-role="quest-empty"]').hidden = !!(parts.length || pinned.length);
     $('[data-role="count"]').textContent = String(Q.pinned.length + Q.active.length + Q.offers.length);
     $('[data-role="quest-foot"]').textContent = off ? '이 채팅방에서는 꺼져 있어요' : Q.cleared ? `클리어한 퀘스트 ${Q.cleared}개` : '';
     renderEdge();
@@ -554,13 +557,26 @@ ZST.panel = (() => {
   }
 
   // ── 클리어 카드 (FR-28) ───────────────────────────────
-  let clearShown = null;
+  // 화면에 진행 카드로 보이던 퀘스트가 방금 클리어되면, 마지막 조건이 체크된 카드를 잠깐 보여 준 뒤 클리어 카드를 띄운다(D93).
+  // 새로고침 뒤처럼 진행 카드를 본 적 없는 클리어는 바로 띄운다.
+  const CLEAR_HOLD_MS = 1400;
+  let clearShown = null, clearHold = null, clearTimer = null;
+  function holdClear(prev, next) {
+    const c = next && next.quests && next.quests.clearCard;
+    if (!c || clearShown === c.id || clearHold === c.id) return;
+    const P = prev && prev.quests;
+    const wasLive = !!P && [...P.pinned, ...P.active].some((q) => q.id === c.id);
+    if (!wasLive) return;
+    clearHold = c.id;
+    clearTimeout(clearTimer);
+    clearTimer = setTimeout(() => { clearTimer = null; clearHold = null; renderQuests(); renderClear(); }, CLEAR_HOLD_MS);
+  }
   function renderClear() {
     if (!root) return;
     const box = $('[data-role="clear"]');
     const c = state.view && state.view.quests && state.view.quests.clearCard;
     if (!c) { box.hidden = true; box.replaceChildren(); clearShown = null; return; }
-    if (clearShown === c.id) return;
+    if (clearShown === c.id || clearHold === c.id) return;
     clearShown = c.id;
     const close = () => { box.hidden = true; if (handlers.onClearClose) handlers.onClearClose(c.id); };
     // D83: 이야기가 아직 이어진다면 퀘스트를 진행 중으로 되돌린다
@@ -588,6 +604,7 @@ ZST.panel = (() => {
   // 저장소의 화면용 값(store.view)으로 양쪽 패널을 다시 그린다
   const render = (view) => {
     if (view && view.events.length && !(state.view && state.view.events.length)) state.toNow = true; // 첫 사건이 생기면(불러오기 포함)
+    holdClear(state.view, view);
     state.view = view;
     if (view) setSaved(view.aiCount);
     renderLeft();

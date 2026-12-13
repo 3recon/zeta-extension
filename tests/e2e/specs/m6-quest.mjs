@@ -477,7 +477,28 @@ export default [
       assert(room.nodes.find((x) => x.name === '수상한 소문').recordedBy === 'promoted', '기록 방식 이상');
       const sys = apiMock.calls.filter((c) => c.path === '/v1/messages' && c.method === 'POST')[0].body.system;
       assert(/\[대기\] 사건과 이번 답변에서 고른 사건을 모두 쓸 수 있다/.test(sys) && /아끼지 말고/.test(sys) && !/대부분의 답변에서는 빈 배열/.test(sys), '발행 지시문이 완화되지 않음');
+      assert(/진행 중인 퀘스트가 있어도 그 퀘스트와 다른 이야기 줄기가 보이면 낸다/.test(sys) && !/연결이 뚜렷할 때만/.test(sys), '진행 중일 때 발행을 막는 지시가 남음');
       return m.stations.map((x) => `${x.turn} ${x.name}`).join(' + ');
+    },
+  },
+  {
+    id: 'M6-15', ref: 'FR-28·D93', name: '마지막 조건이 체크되면 모두 체크된 진행 카드를 잠깐 보여 준 뒤 클리어 카드가 뜬다',
+    async run({ page }) {
+      await open(page);
+      const id = await acceptLedger(page);
+      for (const i of [0, 1]) await clickPanel(page, qsel(id, `.conds li[data-cond="${i}"]`));
+      await waitQuest(page, (x) => cardOf(x, id).count === '2/3', '조건 2개');
+      await clickPanel(page, qsel(id, '.conds li[data-cond="2"]'));
+      const t0 = Date.now();
+      const q = await waitQuest(page, (x) => cardOf(x, id).status === 'finishing', '체크된 카드');
+      const c = cardOf(q, id);
+      assert(!q.clear && c.count === '3/3' && c.conds.every((x) => x.done) && c.bar === '100%' && c.k.includes('조건을 모두 채웠어요') && !c.buttons.length, '체크된 진행 카드 이상(클리어 카드가 먼저 뜸)', { c, clear: q.clear });
+      await shot(page, 'M6-15-finishing');
+      const after = await waitQuest(page, (x) => !!x.clear, '클리어 카드');
+      const ms = Date.now() - t0;
+      assert(ms >= 900, `클리어 카드가 너무 빨리 뜸(${ms}ms)`);
+      assert(!cardOf(after, id).id, '클리어 카드가 뜬 뒤에도 진행 카드가 남음', after.cards);
+      return `체크 뒤 ${ms}ms에 클리어 카드`;
     },
   },
 ];
