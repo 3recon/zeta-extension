@@ -31,7 +31,7 @@ ZST.recall = (() => {
   // 대사는 따옴표, 서술은 *별표*(롤플레이 서술 표기)로 감싼다
   const wrap = (c, who) => (c.dialogue ? `${who ? `${who}: ` : ''}"${c.text}"` : `*${c.text}*`);
 
-  // 장소: 사건은 자기 장소(없으면 앞 사건의 장소), 물품은 처음 나온 장면의 장소(없으면 얽힌 사건의 장소)
+  // 장소: 사건은 자기 장소(없으면 앞 사건의 장소). 아래 물품 분기는 v3에서 저장된 기록(kind: item)을 읽을 때만 쓴다(D85).
   const placeOf = (node, events = []) => {
     if (node.kind === 'event') {
       if (node.place) return node.place;
