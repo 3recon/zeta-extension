@@ -76,6 +76,7 @@ ZST.theme = (() => {
     .foot-text[hidden] { display: none; }
     .extract { min-width: 0; margin-bottom: 6px; font-size: 11px; color: ${t.text3}; word-break: keep-all; }
     .extract:not([data-state="error"]) { display: none; } /* 평소에는 숨기고 실패만 알린다(D100) */
+    .chip[data-role="status"]:not([data-state="error"]) { display: none; } /* '연결됨'은 숨기고 '새로고침 필요'만 보인다(D108) */
     .extract[data-state="error"] { color: ${t.danger}; }
     .link {
       all: unset; cursor: pointer; flex: none;

@@ -349,7 +349,7 @@ export default [
     },
   },
   {
-    id: 'M4-13', ref: '디자인·D100·D104', name: '패널 머리 아래 선이 제타 제목 줄(클릭 통과 상자 안의 header)의 아래 선과 맞고, 펼친 카드의 긴 제목은 잘리지 않으며, 아래 상태 줄은 실패할 때만 보인다',
+    id: 'M4-13', ref: '디자인·D100·D104·D108', name: '패널 머리 아래 선이 제타 제목 줄(클릭 통과 상자 안의 header)의 아래 선과 맞고, 펼친 카드의 긴 제목은 잘리지 않으며, 아래 상태 줄과 머리의 연결 표시는 문제가 있을 때만 보인다',
     async run({ page }) {
       await open(page);
       const box = () => page.evaluate(() => {
@@ -390,6 +390,17 @@ export default [
         return { extractShown: getComputedStyle(ex).display !== 'none', state: ex.dataset.state, roomShown: !r.querySelector('[data-role="room"]').hidden };
       });
       assert(!foot.extractShown && foot.state === 'done' && !foot.roomShown, '평소에도 아래 상태 줄이 보임', foot);
+      // 머리의 연결 표시: 연결됐을 때는 숨기고, 새로고침이 필요할 때만 보인다(D108)
+      const chipShown = () => page.evaluate(() => {
+        const c = document.getElementById('zst-root').shadowRoot.querySelector('[data-role="status"]');
+        return { state: c.dataset.state, shown: getComputedStyle(c).display !== 'none', text: c.textContent.trim() };
+      });
+      const ok = await chipShown();
+      assert(ok.state === 'connected' && !ok.shown, "연결됐는데 '연결됨' 표시가 보임", ok);
+      await page.evaluate(() => { document.getElementById('zst-root').shadowRoot.querySelector('[data-role="status"]').dataset.state = 'error'; });
+      const bad = await chipShown();
+      assert(bad.shown, '새로고침이 필요한 상태인데 표시가 안 보임', bad);
+      await page.evaluate(() => { document.getElementById('zst-root').shadowRoot.querySelector('[data-role="status"]').dataset.state = 'connected'; });
       await shot(page, 'm4-13-header');
       return `패널 위 ${after.top}px · 머리 아래 ${after.headBottom}px`;
     },
