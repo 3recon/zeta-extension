@@ -20,7 +20,30 @@ ZST.gemini = (() => {
     if (out.type === 'object' && out.properties && !out.propertyOrdering) out.propertyOrdering = Object.keys(out.properties);
     return out;
   }
-  const SCHEMA = toGeminiSchema(ZST.llm.SCHEMA);
+  // 작은 모델(Flash-Lite)은 JSON을 쓰다 같은 항목을 끝없이 되풀이해 길이 한도에 걸리곤 한다(D105).
+  // Gemini는 목록 개수(maxItems)는 지키고 글자 수(maxLength)는 무시하므로, 모든 목록에 최대 개수를 건다.
+  // 개수는 뒤 단계(extractCore·quests)가 실제로 쓰는 만큼보다 조금 넉넉하게.
+  const MAX_ITEMS = {
+    emotions: 8, nodes: 4, 'nodes.aliases': 3, 'nodes.people': 6, 'nodes.links': 3,
+    quest_progress: 3, 'quest_progress.checks': 4, quest_offers: 2, 'quest_offers.conds': 4, 'quest_offers.materials': 3,
+  };
+  function withMaxItems(s, path = '') {
+    if (!s || typeof s !== 'object') return s;
+    if (s.type === 'array') {
+      const out = { ...s, items: withMaxItems(s.items, path) };
+      if (MAX_ITEMS[path]) out.maxItems = String(MAX_ITEMS[path]);
+      return out;
+    }
+    if (s.type === 'object' && s.properties) {
+      return { ...s, properties: Object.fromEntries(Object.entries(s.properties).map(([k, v]) => [k, withMaxItems(v, path ? `${path}.${k}` : k)])) };
+    }
+    return s;
+  }
+  const SCHEMA = withMaxItems(toGeminiSchema(ZST.llm.SCHEMA));
+  // 정상 응답은 1~2천 토큰이면 충분하다. 되풀이에 빠져도 오래 기다리지 않고 바로 다시 시도하도록 한도를 낮게 둔다.
+  const MAX_OUTPUT = 8192;
+  // 잘림·형식 깨짐·서버 바쁨은 한 번 더 시도하면 대부분 풀린다. 그래도 안 되면 그때 오류로 알린다.
+  const RETRY_CODES = new Set(['truncated', 'format', 'server']);
 
   const headers = (apiKey) => ({ 'content-type': 'application/json', 'x-goog-api-key': apiKey });
 
@@ -61,11 +84,20 @@ ZST.gemini = (() => {
   const BLOCKED = new Set(['SAFETY', 'PROHIBITED_CONTENT', 'BLOCKLIST', 'SPII', 'RECITATION', 'IMAGE_SAFETY']);
 
   // 답변 1개 → { emotions, nodes, quest_progress, quest_offers } (형식 검사는 ZST.extractCore.normalize 에서)
-  async function extract({ apiKey, model, input, manual = false }) {
+  async function extract(args) {
+    try {
+      return await extractOnce(args);
+    } catch (e) {
+      if (!(e instanceof LlmError) || !RETRY_CODES.has(e.code)) throw e;
+      return extractOnce(args);
+    }
+  }
+
+  async function extractOnce({ apiKey, model, input, manual = false }) {
     const body = {
       systemInstruction: { parts: [{ text: manual ? ZST.llm.SYSTEM_MANUAL : ZST.llm.SYSTEM }] },
       contents: [{ role: 'user', parts: [{ text: ZST.llm.userContent(input) }] }],
-      generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, maxOutputTokens: 16000 },
+      generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, maxOutputTokens: MAX_OUTPUT },
     };
     const r = await call(`${modelPath(model)}:generateContent`, { apiKey, method: 'POST', body });
     if (r.promptFeedback && r.promptFeedback.blockReason) throw new LlmError('refusal', '이 답변은 Gemini가 분석을 거절했어요.');
@@ -97,5 +129,5 @@ ZST.gemini = (() => {
       .map((m) => ({ id: m.name.replace(/^models\//, ''), label: m.displayName || m.name.replace(/^models\//, '') }));
   }
 
-  return { extract, test, listModels, SCHEMA, toGeminiSchema };
+  return { extract, test, listModels, SCHEMA, toGeminiSchema, MAX_OUTPUT };
 })();
