@@ -97,27 +97,17 @@ export default [
     },
   },
   {
-    id: 'M8-03', ref: 'FR-12', name: '채팅방별로 자동 기록·퀘스트 발행·확장 전체를 끄고 켤 수 있다',
+    id: 'M8-03', ref: 'FR-12·D113', name: '패널에 방 설정 버튼이 없고 새 방은 모두 켜져 있다. 예전에 끈 방은 안내와 "이 방에서 켜기"로 다시 켤 수 있다',
     async run({ page, ctx }) {
       await open(page);
       await seed(page);
-      await clickPanel(page, '[data-act="room-settings"]');
-      const opts = await shadow(page, "return [...r.querySelectorAll('[data-role=\"room-settings\"] [role=\"switch\"]')].map((b) => b.dataset.key + ':' + b.getAttribute('aria-checked'))");
-      assert(opts.join() === 'enabled:true,autoRecord:true,quests:true', '설정 항목 이상', opts);
-      const labels = await shadow(page, "return r.querySelector('[data-role=\"room-settings\"]').textContent");
-      assert(/자동 기록/.test(labels) && /퀘스트 발행/.test(labels) && !/밑줄|후보/.test(labels), '설정 문구 이상', labels);
-      await clickPanel(page, '[data-role="room-settings"] [data-key="autoRecord"]');
-      await clickPanel(page, '[data-role="room-settings"] [data-key="quests"]');
-      let room = (await waitFor(async () => {
-        const v = await readRoom(ctx, ROOMS.A);
-        return { ok: v.settings && v.settings.autoRecord === false && v.settings.quests === false, value: v };
-      }, { label: '설정 저장' })).value;
-      const n0 = room.nodes.length;
-      const r = await say(page, ctx, '!은장도를 보던 대장장이가 그 문양을 알아본다며 귀띔한다. 포졸이 새 사건을 알린다.');
-      assert(r.nodes.length === n0, '자동 기록을 껐는데 새 사건이 기록됨', r.nodes.slice(n0).map((x) => x.name));
-      assert(!r.quests.some((q) => q.title === '은장도의 주인을 찾아라'), '퀘스트 발행을 껐는데 발행됨', r.quests.map((q) => q.title));
-      // 확장 전체 끄기 → 저장·표시 멈춤, 켜기 버튼
-      await clickPanel(page, '[data-role="room-settings"] [data-key="enabled"]');
+      const btn = await shadow(page, "return !!r.querySelector('[data-act=\"room-settings\"], [data-role=\"room-settings\"]') || [...r.querySelectorAll('button')].some((b) => /방 설정/.test(b.textContent))");
+      assert(!btn, '패널에 방 설정 버튼이 남아 있음');
+      let room = await readRoom(ctx, ROOMS.A);
+      assert(!room.settings || (room.settings.enabled !== false && room.settings.autoRecord !== false && room.settings.quests !== false), '새 방 기본 설정이 켜져 있지 않음', room.settings);
+      // 예전에 끈 방(저장된 enabled:false) → 꺼짐 안내, 대화 저장 안 함, 켜기 버튼으로 복구
+      await currentSW(ctx).evaluate((v) => chrome.storage.local.set({ [`zst:room:${v.roomId}`]: v }), { ...room, settings: { ...(room.settings || {}), enabled: false, autoRecord: true, quests: true } });
+      await open(page);
       const off = await waitFor(async () => ({ ok: await shadow(page, "return !!r.querySelector('[data-role=\"room-off\"]:not([hidden])')") }), { label: '꺼짐 안내' });
       const before = (await readRoom(ctx, ROOMS.A)).messages.length;
       await sendViaUI(page, '!포졸이 지나간다.');
@@ -126,10 +116,10 @@ export default [
       assert(room.messages.length === before, '꺼진 방에서 대화를 저장함', { before, after: room.messages.length });
       await clickPanel(page, '[data-role="room-off"] [data-act="room-on"]');
       await waitFor(async () => ({ ok: await shadow(page, "return r.querySelector('[data-role=\"room-off\"]').hidden") }), { label: '다시 켜짐' });
-      await shot(page, 'M8-03-room-settings');
+      await shot(page, 'M8-03-room-on');
       const other = await readRoom(ctx, ROOMS.B);
       assert(!other.settings || other.settings.enabled !== false, '다른 방까지 꺼짐');
-      return { off: off.ok, settings: opts };
+      return { noButton: true, off: off.ok };
     },
   },
   {

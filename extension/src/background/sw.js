@@ -52,10 +52,6 @@ chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
     ZST.settings.get().then((s) => sendResponse({ ok: true, mode: s.mode, recallStyle: s.recallStyle }), () => sendResponse({ ok: false }));
     return true;
   }
-  if (msg.type === ZST.MSG.OPEN_OPTIONS) {
-    chrome.runtime.openOptionsPage().then(() => sendResponse({ ok: true }), () => sendResponse({ ok: false }));
-    return true;
-  }
 
   const tabId = sender.tab && sender.tab.id;
   if (tabId == null) return false;

@@ -279,7 +279,6 @@
   });
   refreshMode();
 
-  panel.onOpenOptions(() => chrome.runtime.sendMessage({ type: MSG.OPEN_OPTIONS }).catch(() => {}));
 
   document.documentElement.dataset.zstVersion = ZST.version; // 자동화 검증용
   panel.mount();

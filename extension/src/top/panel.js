@@ -28,7 +28,7 @@ ZST.panel = (() => {
     pin: svg('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', 12),
   };
   let host, root, left, right, timer;
-  const state = { openEvents: new Set(), view: null, demo: false, draft: null, toNow: true, recallStyle: 'mix', openQuests: new Set(), seenQuests: new Set(), roomMenu: false, recap: null }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
+  const state = { openEvents: new Set(), view: null, demo: false, draft: null, toNow: true, recallStyle: 'mix', openQuests: new Set(), seenQuests: new Set(), recap: null }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
   const handlers = {};
 
   // ── DOM 도구 ──────────────────────────────────────────
@@ -107,10 +107,9 @@ ZST.panel = (() => {
           <div class="empty-desc">대화를 저장하지 않고 타임라인 기록과 퀘스트도 멈춰요.</div>
           <button type="button" class="btn sm primary" data-act="room-on">이 방에서 켜기</button>
         </div>
-        <section class="room-settings" data-role="room-settings" hidden aria-label="이 채팅방 설정"></section>
         <footer class="foot">
           <div class="extract" data-role="extract"></div>
-          <div class="foot-row"><span class="foot-text" data-role="room" hidden></span><button type="button" class="link" data-act="room-settings" title="이 채팅방에서 켜고 끌 기능" aria-expanded="false">이 방 설정</button></div>
+          <div class="foot-row"><span class="foot-text" data-role="room" hidden></span></div>
         </footer>
         <div class="toast" data-role="toast" role="status" aria-live="polite"></div>
       </aside>
@@ -129,7 +128,6 @@ ZST.panel = (() => {
         </div>
         <footer class="foot foot-row">
           <span class="foot-text" data-role="quest-foot"></span>
-          <button type="button" class="link" data-role="options">설정</button>
         </footer>
       </aside>
       <div class="edge" data-role="edge" hidden></div>
@@ -138,7 +136,6 @@ ZST.panel = (() => {
     `;
     left = root.querySelector('[data-side="left"]');
     right = root.querySelector('[data-side="right"]');
-    root.querySelector('[data-act="room-settings"]').addEventListener('click', () => { state.roomMenu = !state.roomMenu; renderRoomSettings(); });
     root.querySelector('[data-act="room-on"]').addEventListener('click', () => { if (handlers.onRoomSetting) handlers.onRoomSetting('enabled', true); });
     // 입력 칸에서 친 키가 제타 페이지 단축키로 새지 않게 한다
     ['keydown', 'keyup', 'keypress'].forEach((t) => root.addEventListener(t, (ev) => {
@@ -227,10 +224,9 @@ ZST.panel = (() => {
     state.openQuests = new Set();
     state.openEvents = new Set();
     state.seenQuests = new Set();
-    state.roomMenu = false;
     state.recap = null;
     renderFoot();
-    if (root) { renderLeft(); renderQuests(); renderDraft(); renderClear(); renderRoomSettings(); renderRecap(); }
+    if (root) { renderLeft(); renderQuests(); renderDraft(); renderClear(); renderRecap(); }
     layout();
   };
 
@@ -419,31 +415,6 @@ ZST.panel = (() => {
   };
 
 
-  // ── 채팅방 설정 (FR-12) ───────────────────────────────
-  const ROOM_OPTS = [
-    ['enabled', '이 방에서 켜기', '끄면 대화를 저장하지 않아요'],
-    ['autoRecord', '자동 기록', '답변마다 사건을 찾아 타임라인에 기록해요'],
-    ['quests', '퀘스트 발행', '이어지는 사건들로 퀘스트를 발행해요'],
-  ];
-  function renderRoomSettings() {
-    if (!root) return;
-    const box = $('[data-role="room-settings"]');
-    const btn = root.querySelector('[data-act="room-settings"]');
-    btn.setAttribute('aria-expanded', String(state.roomMenu));
-    btn.hidden = !foot.roomId;
-    box.hidden = !state.roomMenu || !foot.roomId;
-    if (box.hidden) return;
-    const st = (state.view && state.view.settings) || { enabled: true, autoRecord: true, quests: true };
-    box.replaceChildren(
-      h('div', { class: 'rs-head' }, h('b', null, '이 채팅방 설정'),
-        h('button', { type: 'button', class: 'x', 'aria-label': '닫기', html: ICON.x, onclick: () => { state.roomMenu = false; renderRoomSettings(); } })),
-      ...ROOM_OPTS.map(([key, label, desc]) => h('button', {
-        type: 'button', class: 'rs-row', role: 'switch', 'aria-checked': String(!!st[key]), data: { key },
-        disabled: key !== 'enabled' && !st.enabled ? true : null,
-        onclick: () => { if (handlers.onRoomSetting) handlers.onRoomSetting(key, !st[key]); },
-      }, h('span', { class: 'rs-text' }, h('span', { class: 'rs-label' }, label), h('span', { class: 'rs-desc' }, desc)), h('i', { class: 'sw' }))));
-  }
-
   // ── 지난 이야기 (FR-29) ───────────────────────────────
   const setRecap = (recap) => { state.recap = recap; renderRecap(); };
   function renderRecap() {
@@ -623,7 +594,6 @@ ZST.panel = (() => {
     renderLeft();
     renderQuests();
     renderClear();
-    renderRoomSettings();
   };
 
   const setExtractState = (st) => {
@@ -772,13 +742,9 @@ ZST.panel = (() => {
   }
 
   const on = (name, fn) => { handlers[name] = fn; };
-  const onOpenOptions = (fn) => {
-    if (!root) build();
-    root.querySelector('[data-role="options"]').addEventListener('click', fn);
-  };
 
   return {
     mount, layout, setStatus, setRoom, setSaved, setDemo, render, reveal, pulse, toast, setRecallStyle, recallText, questText, openSource, setRecap, recallStyle: () => state.recallStyle, setExtractState,
-    openDraft, fillDraft, closeDraft, on, onOpenOptions,
+    openDraft, fillDraft, closeDraft, on,
   };
 })();

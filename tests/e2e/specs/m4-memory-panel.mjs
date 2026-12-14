@@ -170,10 +170,9 @@ export default [
       const m = await waitMemory(page, (x) => x.stations.length === 1, 'v3 사건 1개');
       const s = await suggestState(page);
       assert(m.stations[0].name === '장부 감추기' && s.queued === 1 && !/장부\b|은장도/.test(m.leftText.replace('장부 감추기', '')), '이전 결과 이상', { st: m.stations, queued: s.queued });
-      await clickPanel(page, '[data-act="room-settings"]');
-      const auto = await page.evaluate(() => document.getElementById('zst-root').shadowRoot.querySelector('.rs-row[data-key="autoRecord"]').getAttribute('aria-checked'));
-      assert(auto === 'false', 'v3 자동 후보 끔 설정을 자동 기록 끔으로 이어받지 않음', auto);
       const r = await readRoom(ctx, ROOMS.A);
+      const auto = r.settings && (r.settings.autoRecord ?? r.settings.autoCandidates); // 읽을 때 autoCandidates → autoRecord로 이어받는다(store.js)
+      assert(auto === false, 'v3 자동 후보 끔 설정을 자동 기록 끔으로 이어받지 않음', auto);
       assert(r.nodes.filter((n) => n.kind === 'item').length === 2, '물품 데이터가 지워짐', r.nodes.map((n) => n.kind));
       return `사건 ${m.stations.map((x) => x.name).join()} · 대기 ${s.queued}개 · 물품 2개는 숨김 · 자동 기록 꺼짐`;
     },

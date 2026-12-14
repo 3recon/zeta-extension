@@ -324,28 +324,10 @@ ZST.theme = (() => {
     .btn.danger { color: ${t.danger}; }
     .btn.danger.armed { background: rgba(240, 68, 56, 0.15); }
 
-    /* M8: 채팅방 설정 (FR-12) */
+    /* M8: 패널 아래 글·꺼진 방 안내 (FR-12) */
     .foot-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .room-settings {
-      flex: none; margin: 0 12px 8px; padding: 12px; border-radius: ${t.radiusMd}; background: ${t.bg}; border: 1px solid ${t.line};
-      display: flex; flex-direction: column; gap: 4px; animation: slide .18s ${t.ease};
-    }
-    .rs-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: ${t.text}; margin-bottom: 4px; }
-    .rs-row {
-      all: unset; cursor: pointer; display: flex; align-items: center; gap: 10px; padding: 6px 4px; border-radius: ${t.radiusSm};
-    }
-    .rs-row:hover { background: ${t.surface}; }
-    .rs-row:focus-visible { outline: 2px solid ${t.accent}; }
-    .rs-row[disabled] { opacity: .4; cursor: default; }
-    .rs-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
-    .rs-label { font-size: 13px; font-weight: 500; color: ${t.text2}; }
-    .rs-desc { font-size: 11px; color: ${t.text3}; word-break: keep-all; }
-    .sw { flex: none; position: relative; width: 30px; height: 18px; border-radius: ${t.radiusPill}; background: ${t.elevated}; transition: background .15s ${t.ease}; }
-    .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 14px; height: 14px; border-radius: 50%; background: ${t.text}; transition: transform .15s ${t.ease}; }
-    .rs-row[aria-checked="true"] .sw { background: ${t.primary}; }
-    .rs-row[aria-checked="true"] .sw::after { transform: translateX(12px); }
     .room-off { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 24px 16px; text-align: center; }
-    .room-off[hidden], .room-settings[hidden], .body[hidden] { display: none; }
+    .room-off[hidden], .body[hidden] { display: none; }
 
     /* M8: 지난 이야기 (FR-29) */
     .recap {
