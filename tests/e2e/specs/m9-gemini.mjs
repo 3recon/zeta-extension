@@ -240,7 +240,7 @@ export default [
     },
   },
   {
-    id: 'M9-06', ref: 'FR-02·D105', name: 'Gemini 응답이 잘리거나 형식이 깨지면 한 번 더 요청하고, 목록 개수·출력 한도를 걸어 되풀이를 막는다',
+    id: 'M9-06', ref: 'FR-02·D105·D106', name: 'Gemini 응답이 잘리거나 형식이 깨지면 한 번 더, 서버가 바쁘면(503) 기다렸다 두 번까지 더 요청하고, 오류에는 상태 코드를 보여 준다',
     async run({ page, ctx }) {
       await setSettings(ctx, GEMINI);
       const ok = { emotions: [{ speaker: '나레이션', emotion: 'fear', intensity: 2 }], nodes: [] };
@@ -264,7 +264,25 @@ export default [
       await sendViaUI(page, '장부를 덮는다');
       const { value: s } = await waitExtract(page, 'error');
       assert(n === 2 && /잘렸어요/.test(s.extract), '두 번 실패 뒤 안내 이상', { n, extract: s.extract });
-      return `1회 잘림→재시도 성공 · 목록 ${limits} · 한도 8192 · 2회 실패: ${s.extract}`;
+
+      // 서버 과부하(503)는 기다렸다 다시: 1회 503 → 성공
+      n = 0;
+      const busy = { status: 503, json: { error: { code: 503, message: 'The model is overloaded. Please try again later.', status: 'UNAVAILABLE' } } };
+      apiMock.handler = (c) => (c.path === GEN_PATH ? (++n === 1 ? busy : geminiReply(ok)) : null);
+      await sendViaUI(page, '장부를 다시 연다');
+      await waitExtract(page, 'done');
+      assert(n === 2, '503 뒤 다시 요청하지 않음', n);
+
+      // 계속 503이면 3번(처음 + 2번 더) 시도한 뒤, 상태 코드와 종류를 함께 알린다
+      n = 0;
+      apiMock.handler = (c) => (c.path === GEN_PATH ? (++n, busy) : null);
+      await sendViaUI(page, '장부를 태운다');
+      const { value: s2 } = await waitFor(async () => {
+        const v = await suggestState(page);
+        return { ok: v && v.extractState === 'error' && /503/.test(v.extract || ''), value: v };
+      }, { label: '503 오류 안내', timeout: 15000 });
+      assert(n === 3 && /서버가 바빠요\(503 UNAVAILABLE\)/.test(s2.extract), '503 반복 시 안내·시도 횟수 이상', { n, extract: s2.extract });
+      return `1회 잘림→재시도 성공 · 목록 ${limits} · 한도 8192 · 2회 실패: ${s.extract} · 503×3: ${s2.extract}`;
     },
   },
 ];

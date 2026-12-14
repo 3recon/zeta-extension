@@ -118,7 +118,7 @@ tools/m0-probe/              개발용 점검 확장 (제출물 아님)
 - 채팅 UI는 다른 도메인(`frame.pingpong.ai`)의 iframe 안에 있습니다. 그래서 content script를 바깥 페이지와 iframe에 하나씩 두고, 서비스 워커가 둘 사이의 메시지를 중계합니다. 페이지 스크립트가 엿볼 수 있는 `postMessage`는 쓰지 않습니다.
 - LLM은 메시지당 한 번만 부르고, 표시 기능(타임라인·퀘스트 패널·지난 이야기)은 모델 없이 동작합니다.
 - 패널 UI는 제타 화면에서 측정한 디자인 토큰(`src/top/theme.js`)만 씁니다.
-- 설계 판단은 `docs/decisions/`에 시간순으로 남깁니다(D1~D105).
+- 설계 판단은 `docs/decisions/`에 시간순으로 남깁니다(D1~D106).
 
 ## 자동 테스트
 

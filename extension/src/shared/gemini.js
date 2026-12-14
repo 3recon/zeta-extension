@@ -42,24 +42,36 @@ ZST.gemini = (() => {
   const SCHEMA = withMaxItems(toGeminiSchema(ZST.llm.SCHEMA));
   // 정상 응답은 1~2천 토큰이면 충분하다. 되풀이에 빠져도 오래 기다리지 않고 바로 다시 시도하도록 한도를 낮게 둔다.
   const MAX_OUTPUT = 8192;
-  // 잘림·형식 깨짐·서버 바쁨은 한 번 더 시도하면 대부분 풀린다. 그래도 안 되면 그때 오류로 알린다.
-  const RETRY_CODES = new Set(['truncated', 'format', 'server']);
+  // 잘림·형식 깨짐은 바로 한 번 더, 서버 바쁨(500대)은 조금 기다렸다가 두 번까지 더 시도한다(D105·D106).
+  // 그래도 안 되면 그때 오류로 알린다. 429(사용량 초과)는 기다려도 풀리지 않는 경우가 많아 다시 하지 않는다.
+  const RETRY_WAIT_MS = { truncated: [0], format: [0], server: [1500, 4000] };
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const headers = (apiKey) => ({ 'content-type': 'application/json', 'x-goog-api-key': apiKey });
 
   const httpError = async (res) => {
     let detail = '';
     let reason = '';
+    let gstatus = '';
     try {
       const e = (await res.json()).error || {};
       detail = e.message || '';
+      gstatus = e.status || '';
       reason = ((e.details || []).find((d) => d.reason) || {}).reason || '';
     } catch { /* noop */ }
+    // 원인을 알 수 있게 Google이 준 상태·메시지를 서비스 워커 콘솔에 남긴다(키는 남기지 않는다)
+    console.warn('[ZST] Gemini HTTP', res.status, gstatus, detail);
     // 잘못된 키는 400(API_KEY_INVALID)으로 온다
     if (res.status === 401 || res.status === 403 || reason === 'API_KEY_INVALID' || /API key/i.test(detail)) return new LlmError('auth', 'API 키가 올바르지 않아요.');
     if (res.status === 404) return new LlmError('model', '모델을 찾지 못했어요.');
     if (res.status === 429) return new LlmError('rate', '요청이 많거나 무료 사용량을 다 썼어요. 잠시 뒤 다시 시도해 주세요.');
-    if (res.status >= 500) return new LlmError('server', 'Gemini 서버가 바빠요. 잠시 뒤 다시 시도해 주세요.');
+    // 500대는 종류를 같이 보여 준다: 503 UNAVAILABLE(모델 과부하), 504 DEADLINE_EXCEEDED(처리 시간 초과), 500 INTERNAL(서버 내부 오류)
+    if (res.status >= 500) {
+      const err = new LlmError('server', `Gemini 서버가 바빠요(${res.status}${gstatus ? ' ' + gstatus : ''}). 잠시 뒤 다시 시도해 주세요.`);
+      err.status = res.status;
+      err.detail = detail;
+      return err;
+    }
     return new LlmError('request', `요청 오류(${res.status})${detail ? ': ' + detail : ''}`);
   };
 
@@ -85,11 +97,17 @@ ZST.gemini = (() => {
 
   // 답변 1개 → { emotions, nodes, quest_progress, quest_offers } (형식 검사는 ZST.extractCore.normalize 에서)
   async function extract(args) {
-    try {
-      return await extractOnce(args);
-    } catch (e) {
-      if (!(e instanceof LlmError) || !RETRY_CODES.has(e.code)) throw e;
-      return extractOnce(args);
+    const tries = {};
+    for (;;) {
+      try {
+        return await extractOnce(args);
+      } catch (e) {
+        const waits = e instanceof LlmError && RETRY_WAIT_MS[e.code];
+        const n = tries[e.code] || 0;
+        if (!waits || n >= waits.length) throw e;
+        tries[e.code] = n + 1;
+        if (waits[n]) await sleep(waits[n]);
+      }
     }
   }
 
