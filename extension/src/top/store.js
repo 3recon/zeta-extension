@@ -292,7 +292,7 @@ ZST.store = (() => {
     if (!msg) return { applied: false, view: view(room) };
     const t0 = performance.now(); // 성능 요건: 사건 200개에서 답변 하나 반영 20ms (저장소 읽기·쓰기 제외)
     msg.extract = result.ok
-      ? { status: 'done', source: result.source, model: result.model || null, at: now() }
+      ? { status: 'done', source: result.source, model: result.model || null, ...(result.fallbackFrom ? { fallbackFrom: result.fallbackFrom } : {}), at: now() }
       : { status: 'error', code: result.code, error: result.error, at: now() };
     const merged = [], recorded = [];
     let cleared = [], offered = null;

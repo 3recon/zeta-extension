@@ -70,7 +70,7 @@ async function route(ctx) {
       const req = r.request();
       let body = null;
       try { body = req.postDataJSON(); } catch { body = req.postData(); }
-      const call = { url: u.href, host: u.hostname, path: u.pathname, search: u.search, method: req.method(), headers: req.headers(), body };
+      const call = { url: u.href, host: u.hostname, path: u.pathname, search: u.search, method: req.method(), headers: req.headers(), body, at: Date.now() };
       apiMock.calls.push(call);
       if (req.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET, POST' } });
       if (!apiMock.handler) return r.abort();

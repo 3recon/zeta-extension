@@ -42,9 +42,13 @@ ZST.gemini = (() => {
   const SCHEMA = withMaxItems(toGeminiSchema(ZST.llm.SCHEMA));
   // 정상 응답은 1~2천 토큰이면 충분하다. 되풀이에 빠져도 오래 기다리지 않고 바로 다시 시도하도록 한도를 낮게 둔다.
   const MAX_OUTPUT = 8192;
-  // 잘림·형식 깨짐은 바로 한 번 더, 서버 바쁨(500대)은 조금 기다렸다가 두 번까지 더 시도한다(D105·D106).
-  // 그래도 안 되면 그때 오류로 알린다. 429(사용량 초과)는 기다려도 풀리지 않는 경우가 많아 다시 하지 않는다.
-  const RETRY_WAIT_MS = { truncated: [0], format: [0], server: [1500, 4000] };
+  // 잘림·형식 깨짐은 같은 모델로 바로 한 번 더 시도한다(D105).
+  // 과부하(500대)·사용량 초과(429)는 그 모델만의 문제인 경우가 많아, 바로 다른 Gemini 모델로 넘어간다(D107).
+  // Flash ↔ Flash-Lite는 서버·사용량 한도가 따로라 둘이 함께 막히는 일이 드물다.
+  // 500대는 그래도 막히면 잠깐 기다렸다가 두 모델을 한 번씩 더 시도한다(기본 → 대체 → 1.5초 뒤 기본 → 4초 뒤 대체).
+  // 429는 기다려도 잘 풀리지 않아 대체 모델 한 번만 시도한다. 그래도 안 되면 그때 오류로 알린다.
+  const FALLBACK_MODEL = (model) => (/lite/i.test(String(model)) ? 'gemini-flash-latest' : 'gemini-flash-lite-latest');
+  const SWITCH_WAIT_MS = { server: [0, 1500, 4000], rate: [0] };
   const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
   const headers = (apiKey) => ({ 'content-type': 'application/json', 'x-goog-api-key': apiKey });
@@ -97,16 +101,25 @@ ZST.gemini = (() => {
 
   // 답변 1개 → { emotions, nodes, quest_progress, quest_offers } (형식 검사는 ZST.extractCore.normalize 에서)
   async function extract(args) {
-    const tries = {};
+    const models = [args.model, FALLBACK_MODEL(args.model)];
+    let turn = 0; // 지금까지 모델을 바꾼 횟수(짝수면 기본, 홀수면 대체 모델)
+    let fixed = false; // 잘림·형식 깨짐 재시도를 썼는지
     for (;;) {
+      const model = models[turn % 2];
       try {
-        return await extractOnce(args);
+        const r = await extractOnce({ ...args, model });
+        return turn % 2 ? { ...r, fallbackFrom: args.model } : r;
       } catch (e) {
-        const waits = e instanceof LlmError && RETRY_WAIT_MS[e.code];
-        const n = tries[e.code] || 0;
-        if (!waits || n >= waits.length) throw e;
-        tries[e.code] = n + 1;
-        if (waits[n]) await sleep(waits[n]);
+        if (!(e instanceof LlmError)) throw e;
+        if ((e.code === 'truncated' || e.code === 'format') && !fixed) { fixed = true; continue; }
+        const waits = SWITCH_WAIT_MS[e.code];
+        if (!waits || turn >= waits.length) {
+          if (waits && turn > 0) e.message = e.message.replace(/ 잠시 뒤 다시 시도해 주세요\.$/, '') + ` 대체 모델(${models[1]})도 같았어요. 잠시 뒤 다시 시도해 주세요.`;
+          throw e;
+        }
+        console.warn('[ZST] Gemini', model, e.code, '→', models[(turn + 1) % 2]);
+        if (waits[turn]) await sleep(waits[turn]);
+        turn += 1;
       }
     }
   }
@@ -147,5 +160,5 @@ ZST.gemini = (() => {
       .map((m) => ({ id: m.name.replace(/^models\//, ''), label: m.displayName || m.name.replace(/^models\//, '') }));
   }
 
-  return { extract, test, listModels, SCHEMA, toGeminiSchema, MAX_OUTPUT };
+  return { extract, test, listModels, SCHEMA, toGeminiSchema, MAX_OUTPUT, FALLBACK_MODEL };
 })();

@@ -111,7 +111,7 @@ ZST.extractCore = (() => {
     const s = await llmSettings();
     if (s) {
       const raw = await s.client.extract({ apiKey: s.apiKey, model: s.model, input });
-      return { source: s.provider, model: raw.model || s.model, ...normalize(raw, input) };
+      return { source: s.provider, model: raw.model || s.model, ...(raw.fallbackFrom ? { fallbackFrom: raw.fallbackFrom } : {}), ...normalize(raw, input) };
     }
     // 키 없음(기본): 기억은 사전, 감정은 온디바이스 모델(D34, 모델 파일이 없으면 사전 감정). FR-21은 보류.
     const scored = await modelScorer(input).catch(() => null);

@@ -10,6 +10,7 @@ const GEMINI = {
   consent: true, consentFor: 'gemini', consentAt: '2026-12-13T00:00:00Z',
 };
 const GEN_PATH = '/v1beta/models/gemini-flash-latest:generateContent';
+const ALT_PATH = '/v1beta/models/gemini-flash-lite-latest:generateContent';
 
 async function open(page, roomId = ROOMS.A) {
   await page.goto(URLS.room(roomId));
@@ -240,7 +241,7 @@ export default [
     },
   },
   {
-    id: 'M9-06', ref: 'FR-02·D105·D106', name: 'Gemini 응답이 잘리거나 형식이 깨지면 한 번 더, 서버가 바쁘면(503) 기다렸다 두 번까지 더 요청하고, 오류에는 상태 코드를 보여 준다',
+    id: 'M9-06', ref: 'FR-02·D105·D106·D107', name: 'Gemini 응답이 잘리거나 깨지면 한 번 더, 과부하(503)·사용량 초과(429)면 바로 다른 Gemini 모델로 넘어가고, 다 막히면 상태 코드와 함께 알린다',
     async run({ page, ctx }) {
       await setSettings(ctx, GEMINI);
       const ok = { emotions: [{ speaker: '나레이션', emotion: 'fear', intensity: 2 }], nodes: [] };
@@ -265,24 +266,51 @@ export default [
       const { value: s } = await waitExtract(page, 'error');
       assert(n === 2 && /잘렸어요/.test(s.extract), '두 번 실패 뒤 안내 이상', { n, extract: s.extract });
 
-      // 서버 과부하(503)는 기다렸다 다시: 1회 503 → 성공
-      n = 0;
+      // 과부하(503)는 바로 다른 Gemini 모델로 넘어간다: Flash 503 → 기다리지 않고 Flash-Lite → 성공
       const busy = { status: 503, json: { error: { code: 503, message: 'The model is overloaded. Please try again later.', status: 'UNAVAILABLE' } } };
-      apiMock.handler = (c) => (c.path === GEN_PATH ? (++n === 1 ? busy : geminiReply(ok)) : null);
-      await sendViaUI(page, '장부를 다시 연다');
-      await waitExtract(page, 'done');
-      assert(n === 2, '503 뒤 다시 요청하지 않음', n);
+      const quota = { status: 429, json: { error: { code: 429, message: 'Resource has been exhausted (e.g. check quota).', status: 'RESOURCE_EXHAUSTED' } } };
+      const gen = () => apiMock.calls.filter((c) => c.method === 'POST' && /:generateContent$/.test(c.path));
+      const lastAi = async () => (await readRoom(ctx, ROOMS.A)).messages.filter((m) => m.role === 'ai').at(-1).extract;
+      let from = gen().length;
+      apiMock.handler = (c) => (c.path === GEN_PATH ? busy : c.path === ALT_PATH ? geminiReply(ok, { model: 'gemini-lite-test-001' }) : null);
+      await say(page, ctx, '장부를 다시 연다');
+      const sw503 = gen().slice(from);
+      assert(sw503.map((c) => c.path).join(' > ') === `${GEN_PATH} > ${ALT_PATH}`, '503 뒤 대체 모델로 넘어가지 않음', sw503.map((c) => c.path));
+      const gap = sw503[1].at - sw503[0].at;
+      assert(gap < 1200, '대체 모델로 바로 넘어가지 않고 기다림', gap);
+      const e1 = await lastAi();
+      assert(e1.model === 'gemini-lite-test-001' && e1.fallbackFrom === 'gemini-flash-latest', '대체 모델 기록 이상', e1);
 
-      // 계속 503이면 3번(처음 + 2번 더) 시도한 뒤, 상태 코드와 종류를 함께 알린다
-      n = 0;
-      apiMock.handler = (c) => (c.path === GEN_PATH ? (++n, busy) : null);
+      // 사용량 초과(429)도 대체 모델로 넘어간다. 대체도 429면 두 번만 시도하고 알린다
+      from = gen().length;
+      apiMock.handler = (c) => (c.path === GEN_PATH ? quota : c.path === ALT_PATH ? geminiReply(ok, { model: 'gemini-lite-test-001' }) : null);
+      await say(page, ctx, '장부를 접는다');
+      assert(gen().length - from === 2, '429 뒤 대체 모델 1회 이상', gen().length - from);
+      from = gen().length;
+      apiMock.handler = (c) => (/:generateContent$/.test(c.path) ? quota : null);
+      await sendViaUI(page, '장부를 묶는다');
+      const { value: s429 } = await waitExtract(page, 'error');
+      assert(gen().length - from === 2 && /대체 모델\(gemini-flash-lite-latest\)도 같았어요/.test(s429.extract), '429 두 번 실패 안내 이상', { n: gen().length - from, extract: s429.extract });
+
+      // 둘 다 계속 503이면 기본 → 대체 → (1.5초) 기본 → (4초) 대체, 4번 시도한 뒤 상태 코드와 함께 알린다
+      from = gen().length;
+      apiMock.handler = (c) => (/:generateContent$/.test(c.path) ? busy : null);
       await sendViaUI(page, '장부를 태운다');
       const { value: s2 } = await waitFor(async () => {
         const v = await suggestState(page);
         return { ok: v && v.extractState === 'error' && /503/.test(v.extract || ''), value: v };
       }, { label: '503 오류 안내', timeout: 15000 });
-      assert(n === 3 && /서버가 바빠요\(503 UNAVAILABLE\)/.test(s2.extract), '503 반복 시 안내·시도 횟수 이상', { n, extract: s2.extract });
-      return `1회 잘림→재시도 성공 · 목록 ${limits} · 한도 8192 · 2회 실패: ${s.extract} · 503×3: ${s2.extract}`;
+      const seq = gen().slice(from).map((c) => (c.path === GEN_PATH ? '기본' : '대체')).join('>');
+      assert(seq === '기본>대체>기본>대체' && /서버가 바빠요\(503 UNAVAILABLE\)\. 대체 모델\(gemini-flash-lite-latest\)도 같았어요/.test(s2.extract), '503 반복 시 순서·안내 이상', { seq, extract: s2.extract });
+
+      // Flash-Lite를 고른 사람은 Flash로 넘어간다
+      await setSettings(ctx, { ...GEMINI, geminiModel: 'gemini-flash-lite-latest' });
+      from = gen().length;
+      apiMock.handler = (c) => (c.path === ALT_PATH ? busy : c.path === GEN_PATH ? geminiReply(ok) : null);
+      await say(page, ctx, '장부를 찾는다');
+      const lite = gen().slice(from).map((c) => c.path).join(' > ');
+      assert(lite === `${ALT_PATH} > ${GEN_PATH}`, 'Flash-Lite의 대체 모델 이상', lite);
+      return `잘림→재시도 · 목록 ${limits} · 한도 8192 · 503→대체 ${gap}ms(${e1.model}) · 429→대체 · 503×4(${seq}): ${s2.extract}`;
     },
   },
 ];
