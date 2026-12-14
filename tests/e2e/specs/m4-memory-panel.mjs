@@ -349,7 +349,7 @@ export default [
     },
   },
   {
-    id: 'M4-13', ref: '디자인·D100', name: '패널 머리가 제타 제목 줄과 같은 높이에 맞고, 펼친 카드의 긴 제목은 잘리지 않으며, 아래 상태 줄은 실패할 때만 보인다',
+    id: 'M4-13', ref: '디자인·D100·D104', name: '패널 머리 아래 선이 제타 제목 줄(클릭 통과 상자 안의 header)의 아래 선과 맞고, 펼친 카드의 긴 제목은 잘리지 않으며, 아래 상태 줄은 실패할 때만 보인다',
     async run({ page }) {
       await open(page);
       const box = () => page.evaluate(() => {
@@ -361,15 +361,15 @@ export default [
       });
       const before = await box();
       assert(before.top === 12 && before.mark === '', '제목 줄이 없을 때 기본 위치 이상', before);
-      // 실제 제타처럼 채팅 위에 제목 줄(높이 50)을 띄운다
+      // 실제 제타(2026-12-14 실측)처럼: 클릭을 통과시키는 상자(pointer-events: none) 안에 높이 52px <header>와 아래 테두리
       await page.evaluate(() => {
-        const hd = document.createElement('header');
-        hd.style.cssText = 'position:fixed;top:0;left:50%;transform:translateX(-50%);width:520px;height:50px;background:#111;z-index:5';
-        hd.innerHTML = '<button>뒤로</button><span>언리밋 경찰 RPG</span>';
-        document.body.appendChild(hd);
+        const wrap = document.createElement('div');
+        wrap.style.cssText = 'pointer-events:none;position:fixed;top:0;left:50%;transform:translateX(-50%);width:480px;z-index:30';
+        wrap.innerHTML = '<header style="height:52px;display:flex;align-items:center;gap:8px;border-bottom:1px solid rgba(255,255,255,.05);background:#151516;box-sizing:border-box"><button style="pointer-events:auto">뒤로</button><span>언리밋 경찰 RPG</span></header>';
+        document.body.appendChild(wrap);
       });
-      const after = (await waitFor(async () => { const b = await box(); return { ok: b.mark === '0,50', value: b }; }, { label: '제목 줄에 맞춤' })).value;
-      assert(after.top === 0 && after.headBottom === 50 && after.rightHeadBottom === 50, '패널 머리가 제목 줄(0~50px)에 맞지 않음', after);
+      const after = (await waitFor(async () => { const b = await box(); return { ok: b.mark === '0,52', value: b }; }, { label: '제목 줄에 맞춤' })).value;
+      assert(after.top === 0 && after.headBottom === 52 && after.rightHeadBottom === 52, '패널 머리 아래 선이 제목 줄 아래 선(52px)에 맞지 않음', after);
 
       // 긴 제목: 펼친 카드(지금 위치)는 줄바꿈해 다 보인다
       const long = '강남 신사동 현장 출동과 세 구의 시신 발견';

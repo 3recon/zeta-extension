@@ -151,12 +151,9 @@ ZST.panel = (() => {
   // 제타 제목 줄의 위치(없으면 null). 패널 위쪽 끝과 머리 높이를 이 줄에 맞춘다(D100).
   const headerRect = (r) => {
     const H = ZST.SEL.top.header;
-    let el = document.elementFromPoint(r.left + r.width / 2, H.probeY);
-    while (el && el !== document.body && el !== document.documentElement) {
-      if (el === host || el.tagName === 'IFRAME') return null;
+    for (const el of document.querySelectorAll(H.css)) {
       const b = el.getBoundingClientRect();
-      if (b.top <= H.maxTop && b.height >= H.minH && b.height <= H.maxH && b.width >= r.width * 0.8) return b;
-      el = el.parentElement;
+      if (b.left < r.right && b.right > r.left && b.top <= H.maxTop && b.height >= H.minH && b.height <= H.maxH) return b;
     }
     return null;
   };
