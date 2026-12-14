@@ -21,7 +21,7 @@ const inputValue = (page) => chatFrame(page).evaluate(() => document.querySelect
 
 export default [
   {
-    id: 'M5-04', ref: 'FR-06', name: '타임라인 카드의 회상 넣기는 입력창의 마지막 커서 위치에 띄어 써서 넣고(네이티브 setter·input 이벤트), 알림을 띄우고 사용 기록을 남긴다',
+    id: 'M5-04', ref: 'FR-06', name: '타임라인 카드의 채팅에 넣기는 입력창의 마지막 커서 위치에 띄어 써서 넣고(네이티브 setter·input 이벤트), 알림을 띄우고 사용 기록을 남긴다',
     async run({ page, ctx }) {
       await open(page);
       await seed(page);

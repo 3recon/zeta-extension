@@ -170,7 +170,7 @@
     panel.reveal(out.id);
   });
 
-  // FR-06: 카드의 '회상 넣기' → 입력창 커서 위치에 넣기
+  // FR-06: 카드의 '채팅에 넣기' → 입력창 커서 위치에 넣기
   panel.on('onRecall', async (id, text) => {
     const roomId = room.id;
     let r;

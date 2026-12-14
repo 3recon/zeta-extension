@@ -195,7 +195,7 @@
     rate.replaceChildren();
     const b = document.createElement('b');
     b.textContent = sum.rate == null ? '기록 유지율 아직 없음' : `기록 유지율 ${sum.rate}%`;
-    rate.append(b, ` · 회상 넣기 ${sum.recall}번 · ${since.getMonth() + 1}월 ${since.getDate()}일부터`);
+    rate.append(b, ` · 채팅에 넣기 ${sum.recall}번 · ${since.getMonth() + 1}월 ${since.getDate()}일부터`);
     $('[data-role="usage-rows"]').replaceChildren(...sum.rows.map((r) => {
       const tr = document.createElement('tr');
       if (!r.n) tr.className = 'zero';

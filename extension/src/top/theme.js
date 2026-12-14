@@ -117,19 +117,11 @@ ZST.theme = (() => {
     .body::-webkit-scrollbar { width: 6px; }
     .body::-webkit-scrollbar-thumb { background: ${t.elevated}; border-radius: 3px; }
 
-    .evchip {
-      all: unset; cursor: pointer; box-sizing: border-box; max-width: 100%;
-      height: 20px; padding: 0 8px; border-radius: ${t.radiusSm};
-      display: inline-flex; align-items: center; gap: 4px;
-      font: 500 11px/1 ${t.font}; background: ${t.elevated}; color: ${t.text2};
-      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-    .evchip:hover { color: ${t.text}; filter: brightness(1.15); }
-    .evchip:focus-visible { outline: 2px solid ${t.accent}; }
 
     /* 사건 노선도 (FR-22) */
     .line { position: relative; list-style: none; margin: 0; padding: 0 0 0 22px; }
-    .line::before { content: ""; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; background: ${t.elevated}; border-radius: 1px; }
+    /* 역과 역 사이만 잇는다: 마지막 역(역이 하나뿐일 때 포함) 아래로는 선이 없다 (D103) */
+    .grp:not(:last-child)::before { content: ""; position: absolute; left: -15px; top: 11px; bottom: -11px; width: 2px; background: ${t.elevated}; border-radius: 1px; }
     .grp { position: relative; padding-bottom: 14px; }
     .grp:last-child { padding-bottom: 0; }
     .evs { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -166,7 +158,7 @@ ZST.theme = (() => {
     .fresh-tag { font-size: 11px; font-weight: 600; color: ${t.text}; background: ${t.primary}; border-radius: ${t.radiusPill}; padding: 1px 8px; }
     .stop.fresh .ev { border-color: rgba(124, 103, 255, .55); box-shadow: 0 0 0 1px rgba(124, 103, 255, .25); animation: slide .35s ${t.ease}; }
     .grp:has(.stop.fresh) .pin { border-color: ${t.accent}; }
-    /* 회상 넣기 (FR-06, FR-15) */
+    /* 채팅에 넣기 (FR-06, FR-15) */
     .ev-head { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
     .ev-head .ev-name { min-width: 0; }
     .ev-head .fresh-tag, .ev-head .turn { margin-top: 1px; }
@@ -217,8 +209,6 @@ ZST.theme = (() => {
     .q-title.fold::after { content: ' ▾'; font-size: 10px; color: ${t.muted}; }
     .quest.open .q-title.fold::after { content: ' ▴'; }
     .q-desc { font-size: 12px; color: ${t.text2}; margin-top: 6px; word-break: keep-all; }
-    .from { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; margin-top: 8px; }
-    .from-label { font-size: 11px; color: ${t.text3}; }
     .conds { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
     .conds li { display: flex; gap: 8px; align-items: flex-start; font-size: 12px; color: ${t.text2}; word-break: keep-all; cursor: pointer; border-radius: 6px; }
     .conds li:hover { color: ${t.text}; }
@@ -252,13 +242,7 @@ ZST.theme = (() => {
     }
     .clear-k { color: ${t.accentText}; font-size: 13px; font-weight: 700; letter-spacing: .08em; }
     .clear h2 { margin: 6px 0 0; font-size: 20px; font-weight: 600; }
-    .journey { display: flex; align-items: flex-start; justify-content: space-around; margin: 22px 4px 6px; position: relative; }
-    .journey::before { content: ""; position: absolute; left: 40px; right: 40px; top: 6px; height: 2px; background: var(--grad); opacity: .6; }
-    .jstep { position: relative; flex: 1; max-width: 100px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-    .jstep .d { width: 14px; height: 14px; border-radius: 50%; background: ${t.surface}; border: 3px solid var(--emo); }
-    .jstep b { font-size: 12px; color: var(--emo); }
-    .jstep span { font-size: 11px; color: ${t.text3}; word-break: keep-all; }
-    .clear .clear-from { margin: 16px 0 12px; font-size: 12px; color: ${t.text2}; word-break: keep-all; }
+    .clear .clear-from { margin: 18px 0 12px; font-size: 12px; color: ${t.text2}; word-break: keep-all; }
     .clear .proof { list-style: none; margin: 0 0 14px; padding: 10px 12px; border-radius: 12px; background: ${t.bg}; text-align: left; display: flex; flex-direction: column; gap: 8px; }
     .clear .proof li { display: flex; flex-direction: column; gap: 2px; font-size: 12px; }
     .clear .proof b { color: ${t.text}; font-weight: 600; }

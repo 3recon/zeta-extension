@@ -70,6 +70,13 @@ const questState = (page) => page.evaluate(() => {
   };
 });
 
+// 퀘스트의 재료 사건(이름 · 턴). 화면의 '이어진 사건' 칩은 없어졌으므로(D102) 저장된 값을 읽는다.
+const matsOf = async (ctx, id, roomId = ROOMS.A) => {
+  const r = await readRoom(ctx, roomId);
+  const q = r.quests.find((x) => x.id === id);
+  return q ? q.materials.map((mid) => { const n = r.nodes.find((x) => x.id === mid); return n ? `${n.name} · ${n.turn}턴` : '?'; }).join() : null;
+};
+
 const waitQuest = async (page, pred, label) => (await waitFor(async () => {
   const q = await questState(page);
   return { ok: pred(q), value: q };
@@ -93,8 +100,8 @@ async function acceptLedger(page) {
 
 export default [
   {
-    id: 'M6-01', ref: 'FR-25·D88', name: '이어지는 사건(1턴 장부 감추기 + 9턴 외상 부인)에서 오른쪽에 퀘스트가 발행되고, 이어진 사건 칩과 수락·나중에가 보인다',
-    async run({ page }) {
+    id: 'M6-01', ref: 'FR-25·D88', name: '이어지는 사건(1턴 장부 감추기 + 9턴 외상 부인)에서 오른쪽에 퀘스트가 발행되고, 재료 사건은 저장되고 카드에는 이어진 사건 칩 없이 수락·나중에가 보인다',
+    async run({ page, ctx }) {
       await open(page);
       const empty = await questState(page);
       assert(empty.title === '퀘스트' && !empty.cards.length, '오른쪽 패널 이름·빈 상태 이상', empty);
@@ -102,15 +109,12 @@ export default [
       const q = await waitQuest(page, (x) => x.cards.length === 1, '제안 카드');
       const c = q.cards[0];
       assert(c.status === 'offered' && c.title === LEDGER && c.k.includes('이어지는 사건에서 생긴 퀘스트'), '발행 카드 이상', c);
-      assert(c.chips.join() === '장부 감추기 · 1턴,외상 부인 · 9턴', '이어진 사건 칩 이상', c.chips);
+      assert(!c.chips.length && (await matsOf(ctx, c.id)) === '장부 감추기 · 1턴,외상 부인 · 9턴', '재료 사건 저장 이상 또는 이어진 사건 칩이 남음(D102)', { chips: c.chips, mats: await matsOf(ctx, c.id) });
       assert(c.buttons.join() === '나중에,수락', '버튼 이상', c.buttons);
       assert(q.secs.includes('새 퀘스트') && q.count === null, '구역 제목 이상 또는 머리 숫자가 남음(D100)', q);
-      await clickPanel(page, qsel(c.id, '.from button:last-child'));
-      const m = await waitFor(async () => { const v = await memoryState(page); return { ok: v.stations.some((x) => x.flash), value: v }; }, { label: '칩 → 타임라인 역 강조' });
-      assert(m.value.stations.find((x) => x.flash).name === '외상 부인', '이어진 사건 칩으로 그 역에 가지 않음', m.value.stations.filter((x) => x.flash));
       await page.waitForTimeout(500);
       await shot(page, 'M6-01-offer');
-      return { title: c.title, chips: c.chips };
+      return { title: c.title, mats: await matsOf(ctx, c.id) };
     },
   },
   {
@@ -153,7 +157,7 @@ export default [
       q = await waitQuest(page, (x) => !!x.clear, '클리어 카드');
       assert(q.clear.title === LEDGER, '클리어 제목 이상', q.clear);
       assert(q.clear.sub === null && q.clear.k === '퀘스트 클리어' && !q.clear.hasBadge && !/\d+턴/.test(q.clear.text), '클리어 카드에 턴 표시나 상자 배지가 남음(D101)', q.clear);
-      assert(q.clear.steps.join(' → ') === ':두려움:주막장부 감추기 → :분노:주막외상 부인 → :기쁨:관아김 진사의 자백', '감정 흐름 이상', q.clear.steps);
+      assert(!q.clear.steps.length, '클리어 카드에 감정 흐름이 남음(D102)', q.clear.steps);
       assert(q.clear.from === '장부 감추기 + 외상 부인에서 시작된 이야기예요.' && q.clear.button === '타임라인에서 보기', '클리어 카드 문구 이상', q.clear);
       assert(!cardOf(q, id).id, '클리어한 퀘스트가 진행 목록에 남음', q);
       await page.waitForTimeout(700); // 카드가 떠오르는 애니메이션
@@ -260,7 +264,7 @@ export default [
       await say(page, ctx, '장부를 본다');
       await say(page, ctx, '!장부를 다시 펼친다.');
       let q = await waitQuest(page, (x) => x.cards.length === 1, 'LLM 발행');
-      assert(q.cards[0].title === '장부의 비밀' && q.cards[0].chips.join() === '장부 감추기 · 1턴,외상 부인 · 2턴', '발행·재료 이상(없는 기억은 빠져야 함)', q.cards[0]);
+      assert(q.cards[0].title === '장부의 비밀' && (await matsOf(ctx, q.cards[0].id)) === '장부 감추기 · 1턴,외상 부인 · 2턴', '발행·재료 이상(없는 기억은 빠져야 함)', q.cards[0]);
       const posts = () => apiMock.calls.filter((c) => c.path === '/v1/messages' && c.method === 'POST');
       assert(posts()[1].body.messages[0].content.includes('# 열린 퀘스트\n(없음)'), '열린 퀘스트 구역 없음');
       const schema = posts()[1].body.output_config.format.schema;
@@ -370,7 +374,7 @@ export default [
       assert(proof.length === 2 && /범인을 쓰러뜨린다/.test(proof[0]) && /“범인이 쓰러졌다\.”/.test(proof[0]), '클리어 카드에 조건·근거가 없음', proof);
       let room = await readRoom(ctx, ROOMS.A);
       assert(room.quests[0].status === 'cleared' && room.nodes.filter((x) => ['장부 도난', '옥상 추격'].includes(x.name)).every((x) => x.state === 'resolved'), '클리어 처리 이상(재료 사건 해결됨)', room.nodes);
-      assert(q.clear.steps.join(' → ') === ':두려움:주막장부 도난 → :두려움:주막옥상 추격 → :기쁨:주막퀘스트 클리어', '감정 흐름 이상', q.clear.steps);
+      assert(!q.clear.steps.length, '클리어 카드에 감정 흐름이 남음(D102)', q.clear.steps);
       await page.waitForTimeout(700); // 등장 애니메이션이 끝난 뒤 찍는다
       await shot(page, 'm6-11-clear-proof');
 
@@ -413,7 +417,7 @@ export default [
       await say(page, ctx, '!평온한 하루. (7)');
       const q = await waitQuest(page, (x) => x.cards.length === 1, '규칙에 맞는 발행');
       room = await readRoom(ctx, ROOMS.A);
-      assert(room.quests.length === 1 && q.cards[0].title === '서로 다른 턴' && q.cards[0].chips.join() === '사건 가 · 1턴,사건 다 · 2턴', '규칙에 맞는 퀘스트가 발행되지 않음', q.cards);
+      assert(room.quests.length === 1 && q.cards[0].title === '서로 다른 턴' && (await matsOf(ctx, q.cards[0].id)) === '사건 가 · 1턴,사건 다 · 2턴', '규칙에 맞는 퀘스트가 발행되지 않음', q.cards);
       return '하나만·같은 턴·같은 턴 대기·모두 해결 → 버림 / 1턴+2턴 → 발행';
     },
   },
@@ -430,7 +434,7 @@ export default [
       m = await memoryState(page);
       assert(m.stations.map((x) => x.name).join() === '장부 감추기,외상 부인' && m.stations[1].fresh && !m.stations[0].fresh, '2턴 자동 기록·새로 기록됨 표시 이상', m.stations);
       q = await waitQuest(page, (x) => x.cards.length === 1, '퀘스트 발행');
-      assert(q.cards[0].title === LEDGER && q.cards[0].chips.join() === '장부 감추기 · 1턴,외상 부인 · 2턴', '발행 카드 이상', q.cards[0]);
+      assert(q.cards[0].title === LEDGER && (await matsOf(ctx, q.cards[0].id)) === '장부 감추기 · 1턴,외상 부인 · 2턴', '발행 카드 이상', q.cards[0]);
       assert(q.toast.includes('새 퀘스트가 발행'), '발행 알림 없음', q.toast);
       await clickPanel(page, qsel(q.cards[0].id, '[data-act="accept"]'));
       const id = q.cards[0].id;
@@ -441,7 +445,7 @@ export default [
       await waitQuest(page, (x) => cardOf(x, id).count === '2/3', '조건 2');
       await say(page, ctx, '!김 진사가 고개를 떨군다.|김 진사:제가 썼습니다. 외상을 갚지 못한 것이 맞습니다.');
       q = await waitQuest(page, (x) => !!x.clear, '클리어 카드');
-      assert(q.clear.sub === null && q.clear.steps[0].startsWith(':두려움') && q.clear.steps[q.clear.steps.length - 1].includes('기쁨'), '클리어 카드 이상', q.clear);
+      assert(q.clear.sub === null && !q.clear.steps.length, '클리어 카드 이상', q.clear);
       await page.waitForTimeout(700);
       await shot(page, 'M6-13-demo-flow-clear');
       await clickPanel(page, '[data-act="clear-close"]');
@@ -474,7 +478,7 @@ export default [
       assert(!m.stations.length, '중요도 1 사건이 바로 기록됨', m.stations);
       await say(page, ctx, '!주막에 불이 났다.');
       const q = await waitQuest(page, (x) => x.cards.length === 1, '발행');
-      assert(q.cards[0].title === '불을 낸 자를 찾아라' && q.cards[0].chips.join() === '수상한 소문 · 1턴,주막 화재 · 2턴', '발행 이상', q.cards[0]);
+      assert(q.cards[0].title === '불을 낸 자를 찾아라' && (await matsOf(ctx, q.cards[0].id)) === '수상한 소문 · 1턴,주막 화재 · 2턴', '발행 이상', q.cards[0]);
       m = await memoryState(page);
       assert(m.stations.map((x) => x.name).join() === '수상한 소문,주막 화재', '재료가 된 대기 사건이 기록되지 않음', m.stations);
       const room = await readRoom(ctx, ROOMS.A);

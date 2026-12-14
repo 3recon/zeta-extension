@@ -53,12 +53,12 @@ ZST.panel = (() => {
     h('div', { class: 'empty-icon', html: icon }), h('div', { class: 'empty-title' }, title), h('div', { class: 'empty-desc' }, desc), ...extra);
 
   // ── 회상 (FR-15, FR-06) ───────────────────────────────
-  // 카드의 '회상 넣기' 버튼과 끌어 놓기에 같은 문장을 쓴다. 문장은 모델 없이 만든다.
+  // 카드의 '채팅에 넣기' 버튼과 끌어 놓기에 같은 문장을 쓴다. 문장은 모델 없이 만든다.
   const recallText = (node) => ZST.recall.build(node, state.recallStyle, { events: (state.view && state.view.events) || [] });
   const recallBtn = (node) => h('button', {
     type: 'button', class: 'recall-btn', data: { act: 'recall' }, title: `${node.name} 회상 문장을 입력창에 넣어요`,
     onclick: (e) => { e.stopPropagation(); if (handlers.onRecall) handlers.onRecall(node.id, recallText(node)); },
-  }, h('span', { class: 'ico-s', html: ICON.recall }), '회상 넣기');
+  }, h('span', { class: 'ico-s', html: ICON.recall }), '채팅에 넣기'); // D102: '회상 넣기'에서 바꿈
   // FR-11 고치기·지우기
   const editBtn = (node) => h('button', {
     type: 'button', class: 'edit-btn', data: { act: 'edit' }, title: '고치기·지우기', 'aria-label': `${node.name} 고치기`, html: ICON.edit,
@@ -298,7 +298,7 @@ ZST.panel = (() => {
         h('div', { class: 'place' },
           h('span', { class: `place-name${g.inherited ? ' inherited' : ''}`, title: g.inherited ? '앞 장면의 장소를 이어받았어요' : null }, g.place || '장소 미상'),
           h('span', { class: 'turn' }, first === last ? `${first}턴` : `${first}~${last}턴`),
-          cur ? h('span', { class: 'here' }, '지금 위치') : null),
+          cur ? h('span', { class: 'here' }, '현재 위치') : null),
         h('ul', { class: 'evs' }, g.items.map(stopOf)));
     }));
   }
@@ -461,7 +461,7 @@ ZST.panel = (() => {
       h('ol', { class: 'recap-list' }, r.events.map((e) => h('li', {
         class: 'recap-ev', role: 'button', tabindex: '0', onclick: () => reveal(e.id),
       }, h('span', { class: 'recap-turn' }, `${e.turn}턴${e.place ? ` · ${e.place}` : ''}`), h('span', null, e.name)))),
-      r.here ? h('div', { class: 'recap-here' }, h('span', { class: 'ico-s', html: ICON.pin }), `지금 위치 · ${r.here}`) : null,
+      r.here ? h('div', { class: 'recap-here' }, h('span', { class: 'ico-s', html: ICON.pin }), `현재 위치 · ${r.here}`) : null,
       ...r.quests.map((q) => h('div', { class: 'recap-q' }, h('span', { class: 'ico-s', html: ICON.star }), `${q.title} ${q.done}/${q.total}`)));
   }
 
@@ -493,15 +493,6 @@ ZST.panel = (() => {
   // ── 오른쪽: 퀘스트 (FR-25 발행, FR-26 진행, FR-27 고정) ──
   const call = (name, ...args) => (e) => { if (e) e.stopPropagation(); if (handlers[name]) handlers[name](...args); };
   const nodeById = (id) => state.view && state.view.events.find((n) => n.id === id);
-  // 퀘스트를 만든 사건들(서로 다른 턴). 누르면 타임라인의 그 역으로 간다.
-  const materialChips = (q) => h('div', { class: 'from', data: { role: 'materials' } }, h('span', { class: 'from-label' }, '이어진 사건'), q.materials.map((id, i) => {
-    const n = nodeById(id);
-    const name = n ? n.name : q.materialNames[i];
-    return h('button', {
-      type: 'button', class: 'evchip', data: { goto: id }, title: n ? `타임라인에서 ${name} 보기` : name,
-      onclick: (e) => { e.stopPropagation(); if (n) reveal(id); },
-    }, h('span', { class: 'ico-s', html: ICON.flag }), n ? `${name} · ${n.turn}턴` : name);
-  }));
 
   // 처음 보이는 카드만 미끄러져 들어온다(다시 그릴 때마다 깜빡이지 않게)
   const enter = (key) => {
@@ -516,7 +507,6 @@ ZST.panel = (() => {
         h('button', { type: 'button', class: 'x', 'aria-label': `${q.title} 거절`, title: '이 퀘스트는 받지 않기', html: ICON.x, data: { act: 'decline' }, onclick: call('onQuestDecline', q.id) })),
       h('div', { class: 'q-title' }, q.title),
       q.desc ? h('div', { class: 'q-desc' }, q.desc) : null,
-      materialChips(q),
       h('div', { class: 'acts' },
         h('button', { type: 'button', class: 'btn sm ghost', data: { act: 'later' }, onclick: call('onQuestLater', q.id) }, '나중에'),
         h('button', { type: 'button', class: 'btn sm primary', data: { act: 'accept' }, onclick: (e) => { state.openQuests.add(q.id); call('onQuestAccept', q.id)(e); } }, '수락')));
@@ -550,7 +540,6 @@ ZST.panel = (() => {
           onclick: call('onCondToggle', q.id, c.id),
           onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); call('onCondToggle', q.id, c.id)(e); } },
         }, h('span', { class: 'box' }), h('span', { class: 'cond-text' }, c.text), c.done && c.doneTurn ? h('span', { class: 'cond-turn' }, `${c.doneTurn}턴`) : null))),
-        materialChips(q),
         finishing ? null : h('div', { class: 'acts' },
           h('button', { type: 'button', class: 'btn sm ghost', data: { act: 'abandon' }, onclick: call('onQuestAbandon', q.id) }, '포기'),
           q.start && !q.startUsed
@@ -615,15 +604,9 @@ ZST.panel = (() => {
     const close = () => { box.hidden = true; if (handlers.onClearClose) handlers.onClearClose(c.id); };
     // D83: 이야기가 아직 이어진다면 퀘스트를 진행 중으로 되돌린다
     const undo = () => { box.hidden = true; clearShown = null; if (handlers.onClearUndo) handlers.onClearUndo(c.id); };
-    const grad = c.steps.map((x) => emoColor(x.emotion)).join(', ');
     box.replaceChildren(h('div', { class: 'clear', data: { questId: c.id } },
       h('div', { class: 'clear-k' }, '퀘스트 클리어'), // 턴 숫자는 보이지 않는다(D101)
       h('h2', null, c.title),
-      h('div', { class: 'journey', data: { role: 'clear-journey' }, vars: { '--grad': c.steps.length > 1 ? `linear-gradient(90deg, ${grad})` : emoColor(c.steps[0] ? c.steps[0].emotion : 'joy') } },
-        c.steps.map((x) => h('div', { class: 'jstep', vars: { '--emo': emoColor(x.emotion) } },
-          h('div', { class: 'd' }),
-          h('b', null, ZST.EMO.info[x.emotion].ko),
-          h('span', null, x.place ? [x.place, h('br'), x.line] : x.line)))),
       h('div', { class: 'clear-from', data: { role: 'clear-from' } }, `${c.materials.map((m) => m.name).join(' + ')}에서 시작된 이야기예요.`),
       (c.proof || []).length ? h('ul', { class: 'proof', data: { role: 'clear-proof' } }, c.proof.map((p) => h('li', null,
         h('b', null, `✓ ${p.text}`),

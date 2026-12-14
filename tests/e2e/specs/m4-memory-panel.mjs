@@ -56,7 +56,7 @@ export default [
       await say(page, ctx, '장부를 집어 든다');
       let m = await waitMemory(page, (x) => x.stations.length === 1, '첫 역');
       const st = m.stations[0];
-      assert(st.place === '주막' && st.name === '장부 감추기' && st.cur && st.here === '지금 위치' && !st.state && st.fresh === 'New', '첫 역 표시 이상(진행 중 배지는 없어야 함)', st);
+      assert(st.place === '주막' && st.name === '장부 감추기' && st.cur && st.here === '현재 위치' && !st.state && st.fresh === 'New', '첫 역 표시 이상(진행 중 배지는 없어야 함)', st);
       assert(!st.emo && st.borderW === '1px' && st.border !== 'rgb(63, 191, 143)', '역 카드에 감정 태그나 왼쪽 감정 색 띠가 남음(D96, D99)', st);
       assert(m.turn === '1턴' && m.eventsN === '1', '머리 턴·개수 이상', m);
       await shot(page, 'm4-01-recorded');
@@ -129,12 +129,14 @@ export default [
       const places = m.stations.map((s) => `${s.place}${s.inherited ? '(이어받음)' : ''}`);
       assert(places.join() === '주막,주막,주막(이어받음),저잣거리,저잣거리(이어받음),관아,관아(이어받음)', '역 장소·이어받기 이상', places);
       assert(m.stations.map((s) => s.turn).join() === '1턴,6턴,9턴,18턴,27턴,34턴,41턴', '역 턴 이상', m.stations.map((s) => s.turn));
-      assert(m.stations.filter((s) => s.cur).length === 1 && m.stations[6].cur && m.stations[6].here === '지금 위치', '지금 위치 강조 이상', m.stations.map((s) => s.cur));
+      assert(m.stations.filter((s) => s.cur).length === 1 && m.stations[6].cur && m.stations[6].here === '현재 위치', '현재 위치 강조 이상', m.stations.map((s) => s.cur));
       assert(m.stations[1].state === '해결됨' && !m.stations.some((s) => s.fresh), '상태·새로 기록됨 표시 이상(불러온 사건에는 붙지 않음)', m.stations.slice(0, 2));
       assert(m.turn === '41턴' && m.eventsN === '7', '머리 표시 이상', m);
       await shot(page, 'm4-06-line');
       assert(m.groups.join() === '주막:3,저잣거리:2,관아:2' && m.stations[6].grpTurn === '34~41턴', '같은 장소 사건이 한 역으로 묶이지 않음(D97)', { groups: m.groups, t: m.stations[6].grpTurn });
-      assert(m.stations.filter((s) => s.open).length === 1 && m.stations[6].open, '지금 위치만 펼쳐져야 함(D97)', m.stations.map((s) => s.open));
+      assert(m.stations.filter((s) => s.open).length === 1 && m.stations[6].open, '현재 위치만 펼쳐져야 함(D97)', m.stations.map((s) => s.open));
+      const lines = await page.evaluate(() => [...document.getElementById('zst-root').shadowRoot.querySelectorAll('.grp')].map((g) => getComputedStyle(g, '::before').content !== 'none'));
+      assert(lines.join() === 'true,true,false', '역 사이 선 이상: 마지막 역 아래로 선이 뻗음(D103)', lines);
       await clickPanel(page, `.stop[data-node-id="${m.stations[0].id}"] .ev`);
       const opened = await waitMemory(page, (x) => x.stations[0].open, '누르면 펼침');
       assert(opened.stations.filter((s) => s.open).length === 2, '펼친 카드 수 이상', opened.stations.map((s) => s.open));
@@ -380,6 +382,8 @@ export default [
         return { ellipsis: cs.textOverflow === 'ellipsis' && cs.whiteSpace === 'nowrap', overflow: el.scrollWidth > el.clientWidth + 1 };
       });
       assert(!cut.ellipsis && !cut.overflow, '펼친 카드 제목이 잘림', cut);
+      const single = await page.evaluate(() => [...document.getElementById('zst-root').shadowRoot.querySelectorAll('.grp')].map((g) => getComputedStyle(g, '::before').content !== 'none'));
+      assert(single.join() === 'false', '역이 하나뿐인데 아래로 선이 뻗음(D103)', single);
       const foot = await page.evaluate(() => {
         const r = document.getElementById('zst-root').shadowRoot;
         const ex = r.querySelector('[data-role="extract"]');

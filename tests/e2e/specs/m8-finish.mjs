@@ -155,7 +155,7 @@ export default [
       }, { label: '옵션 요약' });
       assert(/기록 유지율 100%/.test(sum.value.rate), '기록 유지율 표시 이상', sum.value);
       assert(sum.value.rows.some((r) => r.startsWith('자동 기록') && r.endsWith('1')) && !sum.value.rows.some((r) => /후보|툴팁/.test(r)), '사용 기록 행 이상', sum.value.rows);
-      assert(sum.value.rows.some((r) => r.startsWith('회상 넣기 · 혼합') && r.endsWith('1')), '회상 넣기 행 이상', sum.value.rows);
+      assert(sum.value.rows.some((r) => r.startsWith('채팅에 넣기 · 혼합') && r.endsWith('1')), '채팅에 넣기 행 이상', sum.value.rows);
       const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#usage-export')]);
       assert(/^zeta-story-timeline-usage-\d{8}\.json$/.test(dl.suggestedFilename()), '내보내기 파일 이름 이상', dl.suggestedFilename());
       page.once('dialog', (d) => d.accept());
