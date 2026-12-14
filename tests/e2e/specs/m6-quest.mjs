@@ -453,7 +453,7 @@ export default [
     },
   },
   {
-    id: 'M6-14', ref: 'FR-25·D92', name: '쉬운 발행: 지난 턴의 대기 사건 + 이번 답변의 새 사건으로 퀘스트가 발행되고, 재료가 된 대기 사건은 타임라인에 기록된다',
+    id: 'M6-14', ref: 'FR-25·D92·D94', name: '쉬운 발행: 지난 턴의 대기 사건 + 이번 답변의 새 사건으로 퀘스트가 발행되고, 재료가 된 대기 사건은 타임라인에 기록된다(지시문은 새 이야기를 여는 방향)',
     async run({ page, ctx }) {
       await setSettings(ctx, CLAUDE);
       const ev = (name, o = {}) => ({ name, aliases: [], summary: name, place: '주막', people: [], state: 'open', links: [], quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '주모', emotion: 'fear', intensity: 2, reinject: name, importance: 3, ...o });
@@ -478,6 +478,7 @@ export default [
       const sys = apiMock.calls.filter((c) => c.path === '/v1/messages' && c.method === 'POST')[0].body.system;
       assert(/\[대기\] 사건과 이번 답변에서 고른 사건을 모두 쓸 수 있다/.test(sys) && /아끼지 말고/.test(sys) && !/대부분의 답변에서는 빈 배열/.test(sys), '발행 지시문이 완화되지 않음');
       assert(/진행 중인 퀘스트가 있어도 그 퀘스트와 다른 이야기 줄기가 보이면 낸다/.test(sys) && !/연결이 뚜렷할 때만/.test(sys), '진행 중일 때 발행을 막는 지시가 남음');
+      assert(/새 이야기를 여는/.test(sys) && /새 요소를 하나 이상 넣는다/.test(sys) && /첫 조건은 지금 장면을 벗어나는 행동/.test(sys) && /지금 장면 안에서 닫히는 목표/.test(sys), '새 이야기를 여는 발행 지시(D94)가 없음');
       return m.stations.map((x) => `${x.turn} ${x.name}`).join(' + ');
     },
   },
