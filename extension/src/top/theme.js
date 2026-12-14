@@ -250,13 +250,12 @@ ZST.theme = (() => {
       width: min(420px, calc(100vw - 32px)); background: ${t.surface}; border: 1px solid rgba(124, 103, 255, .4); border-radius: 20px; padding: 24px; text-align: center;
       box-shadow: 0 20px 60px rgba(103, 40, 255, .25); animation: rise .5s ${t.ease}; color: ${t.text}; font: 400 14px/1.5 ${t.font};
     }
-    .clear .badge { display: inline-flex; height: 26px; padding: 0 12px; border-radius: ${t.radiusPill}; align-items: center; background: ${t.accentSoft}; color: ${t.accentText}; font-size: 12px; font-weight: 700; letter-spacing: .04em; }
-    .clear h2 { margin: 12px 0 4px; font-size: 20px; font-weight: 600; }
-    .clear .sub { color: ${t.text3}; font-size: 13px; }
+    .clear-k { color: ${t.accentText}; font-size: 13px; font-weight: 700; letter-spacing: .08em; }
+    .clear h2 { margin: 6px 0 0; font-size: 20px; font-weight: 600; }
     .journey { display: flex; align-items: flex-start; justify-content: space-around; margin: 22px 4px 6px; position: relative; }
-    .journey::before { content: ""; position: absolute; left: 40px; right: 40px; top: 13px; height: 2px; background: var(--grad); opacity: .6; }
+    .journey::before { content: ""; position: absolute; left: 40px; right: 40px; top: 6px; height: 2px; background: var(--grad); opacity: .6; }
     .jstep { position: relative; flex: 1; max-width: 100px; display: flex; flex-direction: column; align-items: center; gap: 6px; }
-    .jstep .d { width: 28px; height: 28px; border-radius: 50%; background: ${t.surface}; border: 3px solid var(--emo); display: grid; place-items: center; font-size: 11px; font-weight: 700; color: var(--emo); }
+    .jstep .d { width: 14px; height: 14px; border-radius: 50%; background: ${t.surface}; border: 3px solid var(--emo); }
     .jstep b { font-size: 12px; color: var(--emo); }
     .jstep span { font-size: 11px; color: ${t.text3}; word-break: keep-all; }
     .clear .clear-from { margin: 16px 0 12px; font-size: 12px; color: ${t.text2}; word-break: keep-all; }

@@ -617,15 +617,14 @@ ZST.panel = (() => {
     const undo = () => { box.hidden = true; clearShown = null; if (handlers.onClearUndo) handlers.onClearUndo(c.id); };
     const grad = c.steps.map((x) => emoColor(x.emotion)).join(', ');
     box.replaceChildren(h('div', { class: 'clear', data: { questId: c.id } },
-      h('span', { class: 'badge' }, '퀘스트 클리어'),
+      h('div', { class: 'clear-k' }, '퀘스트 클리어'), // 턴 숫자는 보이지 않는다(D101)
       h('h2', null, c.title),
-      h('div', { class: 'sub' }, c.startTurn === c.endTurn ? `${c.endTurn}턴에 이야기가 끝났어요` : `${c.startTurn}턴에 시작된 이야기가 ${c.endTurn}턴에 끝났어요`),
       h('div', { class: 'journey', data: { role: 'clear-journey' }, vars: { '--grad': c.steps.length > 1 ? `linear-gradient(90deg, ${grad})` : emoColor(c.steps[0] ? c.steps[0].emotion : 'joy') } },
         c.steps.map((x) => h('div', { class: 'jstep', vars: { '--emo': emoColor(x.emotion) } },
-          h('div', { class: 'd' }, String(x.turn)),
+          h('div', { class: 'd' }),
           h('b', null, ZST.EMO.info[x.emotion].ko),
           h('span', null, x.place ? [x.place, h('br'), x.line] : x.line)))),
-      h('div', { class: 'clear-from', data: { role: 'clear-from' } }, `${c.materials.map((m) => `${m.turn}턴 ${m.name}`).join(' + ')}에서 시작된 이야기예요.`),
+      h('div', { class: 'clear-from', data: { role: 'clear-from' } }, `${c.materials.map((m) => m.name).join(' + ')}에서 시작된 이야기예요.`),
       (c.proof || []).length ? h('ul', { class: 'proof', data: { role: 'clear-proof' } }, c.proof.map((p) => h('li', null,
         h('b', null, `✓ ${p.text}`),
         p.evidence ? h('span', null, `“${p.evidence}”`) : p.manual ? h('span', null, '직접 체크했어요') : null))) : null,

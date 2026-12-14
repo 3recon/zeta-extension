@@ -59,7 +59,10 @@ const questState = (page) => page.evaluate(() => {
     toast: r.querySelector('[data-role="toast"]').textContent,
     clear: clear.hidden ? null : {
       title: clear.querySelector('h2')?.textContent,
-      sub: clear.querySelector('.sub')?.textContent,
+      sub: clear.querySelector('.sub')?.textContent ?? null,
+      k: clear.querySelector('.clear-k')?.textContent ?? null,
+      hasBadge: !!clear.querySelector('.badge'),
+      text: clear.textContent,
       steps: [...clear.querySelectorAll('.jstep')].map((j) => `${j.querySelector('.d').textContent}:${j.querySelector('b').textContent}:${j.querySelector('span').textContent}`),
       from: clear.querySelector('[data-role="clear-from"]')?.textContent ?? null,
       button: clear.querySelector('[data-act="clear-close"]')?.textContent,
@@ -149,9 +152,9 @@ export default [
       await say(page, ctx, '!서찰과 장부의 글씨가 나란히 놓이자, 획 하나까지 똑같다.|김 진사:…제, 제가 썼습니다. 쌀 열 섬, 갚지 못한 것이 맞습니다.');
       q = await waitQuest(page, (x) => !!x.clear, '클리어 카드');
       assert(q.clear.title === LEDGER, '클리어 제목 이상', q.clear);
-      assert(q.clear.sub === '1턴에 시작된 이야기가 43턴에 끝났어요', '시작~끝 턴 이상', q.clear.sub);
-      assert(q.clear.steps.join(' → ') === '1:두려움:주막장부 감추기 → 9:분노:주막외상 부인 → 43:기쁨:관아김 진사의 자백', '감정 흐름 이상', q.clear.steps);
-      assert(q.clear.from === '1턴 장부 감추기 + 9턴 외상 부인에서 시작된 이야기예요.' && q.clear.button === '타임라인에서 보기', '클리어 카드 문구 이상', q.clear);
+      assert(q.clear.sub === null && q.clear.k === '퀘스트 클리어' && !q.clear.hasBadge && !/\d+턴/.test(q.clear.text), '클리어 카드에 턴 표시나 상자 배지가 남음(D101)', q.clear);
+      assert(q.clear.steps.join(' → ') === ':두려움:주막장부 감추기 → :분노:주막외상 부인 → :기쁨:관아김 진사의 자백', '감정 흐름 이상', q.clear.steps);
+      assert(q.clear.from === '장부 감추기 + 외상 부인에서 시작된 이야기예요.' && q.clear.button === '타임라인에서 보기', '클리어 카드 문구 이상', q.clear);
       assert(!cardOf(q, id).id, '클리어한 퀘스트가 진행 목록에 남음', q);
       await page.waitForTimeout(700); // 카드가 떠오르는 애니메이션
       await shot(page, 'M6-03-clear');
@@ -367,7 +370,7 @@ export default [
       assert(proof.length === 2 && /범인을 쓰러뜨린다/.test(proof[0]) && /“범인이 쓰러졌다\.”/.test(proof[0]), '클리어 카드에 조건·근거가 없음', proof);
       let room = await readRoom(ctx, ROOMS.A);
       assert(room.quests[0].status === 'cleared' && room.nodes.filter((x) => ['장부 도난', '옥상 추격'].includes(x.name)).every((x) => x.state === 'resolved'), '클리어 처리 이상(재료 사건 해결됨)', room.nodes);
-      assert(q.clear.steps.join(' → ') === '1:두려움:주막장부 도난 → 2:두려움:주막옥상 추격 → 3:기쁨:주막퀘스트 클리어', '감정 흐름 이상', q.clear.steps);
+      assert(q.clear.steps.join(' → ') === ':두려움:주막장부 도난 → :두려움:주막옥상 추격 → :기쁨:주막퀘스트 클리어', '감정 흐름 이상', q.clear.steps);
       await page.waitForTimeout(700); // 등장 애니메이션이 끝난 뒤 찍는다
       await shot(page, 'm6-11-clear-proof');
 
@@ -438,7 +441,7 @@ export default [
       await waitQuest(page, (x) => cardOf(x, id).count === '2/3', '조건 2');
       await say(page, ctx, '!김 진사가 고개를 떨군다.|김 진사:제가 썼습니다. 외상을 갚지 못한 것이 맞습니다.');
       q = await waitQuest(page, (x) => !!x.clear, '클리어 카드');
-      assert(q.clear.sub === '1턴에 시작된 이야기가 5턴에 끝났어요' && q.clear.steps[0].startsWith('1:두려움') && q.clear.steps[q.clear.steps.length - 1].includes('기쁨'), '클리어 카드 이상', q.clear);
+      assert(q.clear.sub === null && q.clear.steps[0].startsWith(':두려움') && q.clear.steps[q.clear.steps.length - 1].includes('기쁨'), '클리어 카드 이상', q.clear);
       await page.waitForTimeout(700);
       await shot(page, 'M6-13-demo-flow-clear');
       await clickPanel(page, '[data-act="clear-close"]');
