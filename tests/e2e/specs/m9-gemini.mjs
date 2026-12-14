@@ -386,6 +386,8 @@ export default [
       assert(!ui.consent && /중계 서버/.test(ui.consentText) && /Google/.test(ui.consentText) && /저장하지 않고/.test(ui.consentText), '동의 안내 이상(Gemini 동의가 넘어오거나 중계 안내 없음)', ui);
       assert(/키 없이/.test(ui.hint) && /한도/.test(ui.hint), '방식 설명 이상', ui.hint);
 
+      const prefilled = await page.inputValue('#relayUrl');
+      assert(prefilled === 'https://zeta-extension-relay.vercel.app', '배포한 제작자 서버 주소가 미리 채워지지 않음', prefilled);
       await page.fill('#relayUrl', 'https://zst-relay.test');
       await page.fill('#apiKey', 'code-9999');
       apiMock.handler = (c) => (c.path === '/api/status' ? { status: 200, json: { ok: true, models: ['gemini-flash-lite-latest'], limit: 500, remaining: 42 } } : null);

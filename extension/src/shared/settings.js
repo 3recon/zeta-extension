@@ -12,8 +12,8 @@ ZST.settings = (() => {
     { id: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite 최신 (가장 빠르고 저렴)' },
   ]);
   // 제작자 서버(D109): 면접·체험용으로 제작자가 Vercel에 띄운 Gemini 중계 서버. 접속 코드는 레포에 넣지 않는다(지원서 등으로 전달).
-  // 배포한 뒤 주소를 여기에 적어 두면 옵션 화면에 미리 채워진다. 비어 있으면 사용자가 주소를 직접 넣는다.
-  const RELAY_URL = '';
+  // 옵션 화면에 미리 채워지는 주소. 주소는 공개돼도 되고, 접속 코드 없이는 쓸 수 없다.
+  const RELAY_URL = 'https://zeta-extension-relay.vercel.app';
   // apiKey·model은 Claude용(예전 설정과 호환), geminiKey·geminiModel은 Gemini용. 둘을 따로 둬서 방식을 바꿔도 키가 남는다.
   // consentFor: 대화 전송에 동의한 곳('claude' | 'gemini'). 예전 설정(값 없음)은 Claude 동의로 본다.
   const DEFAULTS = Object.freeze({
