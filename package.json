@@ -4,7 +4,8 @@
   "description": "제타 스토리 타임라인 크롬 확장 — 개발·테스트용 패키지 (확장 자체는 extension/ 폴더, 빌드 없음)",
   "type": "module",
   "scripts": {
-    "test:e2e": "node tests/e2e/run.mjs"
+    "test:e2e": "node tests/e2e/run.mjs",
+    "test:relay": "node --test tests/relay/relay.test.mjs"
   },
   "devDependencies": {
     "onnxruntime-web": "^1.31.1",

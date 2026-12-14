@@ -1,0 +1,7 @@
+{
+  "name": "zeta-story-timeline-relay",
+  "private": true,
+  "description": "제타 스토리 타임라인 제작자 서버(Gemini 중계). Vercel에 relay 폴더를 루트로 배포한다.",
+  "type": "module",
+  "engines": { "node": ">=20" }
+}

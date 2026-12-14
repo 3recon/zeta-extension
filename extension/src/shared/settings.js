@@ -11,21 +11,28 @@ ZST.settings = (() => {
     { id: 'gemini-flash-latest', label: 'Gemini Flash 최신 (기본, 빠름)' },
     { id: 'gemini-flash-lite-latest', label: 'Gemini Flash-Lite 최신 (가장 빠르고 저렴)' },
   ]);
+  // 제작자 서버(D109): 면접·체험용으로 제작자가 Vercel에 띄운 Gemini 중계 서버. 접속 코드는 레포에 넣지 않는다(지원서 등으로 전달).
+  // 배포한 뒤 주소를 여기에 적어 두면 옵션 화면에 미리 채워진다. 비어 있으면 사용자가 주소를 직접 넣는다.
+  const RELAY_URL = '';
   // apiKey·model은 Claude용(예전 설정과 호환), geminiKey·geminiModel은 Gemini용. 둘을 따로 둬서 방식을 바꿔도 키가 남는다.
   // consentFor: 대화 전송에 동의한 곳('claude' | 'gemini'). 예전 설정(값 없음)은 Claude 동의로 본다.
   const DEFAULTS = Object.freeze({
     mode: 'demo', apiKey: '', model: MODELS[0].id, geminiKey: '', geminiModel: GEMINI_MODELS[0].id,
+    relayUrl: RELAY_URL, relayCode: '', relayModel: GEMINI_MODELS[0].id,
     consent: false, consentAt: null, consentFor: null, recallStyle: 'mix',
   });
   const PROVIDERS = Object.freeze({
     claude: { name: 'Claude', company: 'Anthropic' },
     gemini: { name: 'Gemini', company: 'Google' },
+    relay: { name: '제작자 서버', company: '제작자의 중계 서버(Vercel)를 거쳐 Google' },
   });
 
   // 지금 방식의 LLM 설정. 데모면 null
   const llmOf = (s) => {
     if (s.mode === 'claude') return { provider: 'claude', apiKey: s.apiKey, model: s.model };
     if (s.mode === 'gemini') return { provider: 'gemini', apiKey: s.geminiKey, model: s.geminiModel };
+    // 제작자 서버는 Gemini를 대신 부르므로 같은 클라이언트·결과 형식을 쓴다. 동의는 따로 받는다(consentKey).
+    if (s.mode === 'relay') return { provider: 'gemini', consentKey: 'relay', relay: { url: s.relayUrl, code: s.relayCode }, model: s.relayModel };
     return null;
   };
   const consentedTo = (s, provider) => !!s.consent && (s.consentFor || 'claude') === provider;
@@ -41,5 +48,5 @@ ZST.settings = (() => {
     return next;
   }
 
-  return { KEY, MODELS, GEMINI_MODELS, PROVIDERS, DEFAULTS, get, set, llmOf, consentedTo };
+  return { KEY, MODELS, GEMINI_MODELS, RELAY_URL, PROVIDERS, DEFAULTS, get, set, llmOf, consentedTo };
 })();

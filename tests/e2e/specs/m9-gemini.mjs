@@ -313,4 +313,109 @@ export default [
       return `잘림→재시도 · 목록 ${limits} · 한도 8192 · 503→대체 ${gap}ms(${e1.model}) · 429→대체 · 503×4(${seq}): ${s2.extract}`;
     },
   },
+  {
+    id: 'M9-07', ref: 'FR-02·개인정보·D109', name: '제작자 서버 모드: 키 대신 접속 코드로 중계 서버에 보내고, 과부하면 다른 모델로 넘어가며, 코드 오류·하루 한도는 그대로 알린다',
+    async run({ page, ctx }) {
+      const RELAY = { ...GEMINI, mode: 'relay', geminiKey: '', relayUrl: 'https://zst-relay.test/', relayCode: 'code-1234', relayModel: 'gemini-flash-latest', consentFor: 'relay' };
+      const ok = { emotions: [{ speaker: '나레이션', emotion: 'fear', intensity: 2 }], nodes: [] };
+      const relayCalls = () => apiMock.calls.filter((c) => c.host === 'zst-relay.test' && c.method === 'POST');
+      const err = (status, code, message) => ({ status, json: { error: { code: status, status: code, message } } });
+
+      // 동의를 Gemini에만 했다면 제작자 서버로 보내지 않는다
+      await setSettings(ctx, { ...RELAY, consentFor: 'gemini' });
+      apiMock.handler = () => geminiReply(ok);
+      await open(page);
+      await sendViaUI(page, '장부를 살핀다');
+      const { value: s0 } = await waitExtract(page, 'error');
+      assert(apiMock.calls.length === 0 && /제작자 서버/.test(s0.extract) && /동의/.test(s0.extract), '동의 없이 전송되거나 안내 이상', { calls: apiMock.calls.length, extract: s0.extract });
+
+      await setSettings(ctx, RELAY);
+      apiMock.handler = (c) => (c.path === '/api/generate' ? geminiReply(ok, { model: 'gemini-relay-test-001' }) : null);
+      await say(page, ctx, '장부를 펼친다');
+      const c1 = relayCalls()[0];
+      assert(c1 && c1.path === '/api/generate' && c1.headers['x-relay-code'] === 'code-1234' && !c1.headers['x-goog-api-key'], '중계 요청 주소·헤더 이상', c1 && { path: c1.path, headers: c1.headers });
+      assert(c1.body.model === 'gemini-flash-latest' && c1.body.body.generationConfig.responseSchema && c1.body.body.systemInstruction, '중계 요청 본문 이상', c1.body && Object.keys(c1.body));
+      assert(!apiMock.calls.some((c) => c.host === 'generativelanguage.googleapis.com'), '제작자 서버 모드인데 Google로 바로 보냄');
+      const e1 = (await readRoom(ctx, ROOMS.A)).messages.filter((m) => m.role === 'ai').at(-1).extract;
+      assert(e1.status === 'done' && e1.source === 'gemini' && e1.model === 'gemini-relay-test-001', '결과 기록 이상', e1);
+
+      // 서버를 거쳐 온 503 → 다른 모델로 바로 다시
+      let from = relayCalls().length;
+      apiMock.handler = (c) => (c.path === '/api/generate' ? (c.body.model === 'gemini-flash-latest' ? err(503, 'UNAVAILABLE', 'The model is overloaded.') : geminiReply(ok)) : null);
+      await say(page, ctx, '장부를 넘긴다');
+      const seq = relayCalls().slice(from).map((c) => c.body.model).join('>');
+      assert(seq === 'gemini-flash-latest>gemini-flash-lite-latest', '중계 서버 503 뒤 대체 모델 이상', seq);
+
+      // 접속 코드가 틀리면 한 번만 보내고 알린다
+      from = relayCalls().length;
+      apiMock.handler = (c) => (c.path === '/api/generate' ? err(401, 'BAD_CODE', '접속 코드가 올바르지 않아요.') : null);
+      await sendViaUI(page, '장부를 덮는다');
+      const { value: s1 } = await waitExtract(page, 'error');
+      assert(relayCalls().length - from === 1 && /접속 코드가 올바르지 않아요/.test(s1.extract), '코드 오류 처리 이상', { n: relayCalls().length - from, extract: s1.extract });
+
+      // 하루 한도: 다른 모델로 넘어가도 같은 한도라 다시 보내지 않는다
+      from = relayCalls().length;
+      apiMock.handler = (c) => (c.path === '/api/generate' ? err(429, 'DAILY_LIMIT', '오늘 쓸 수 있는 횟수를 다 썼어요. 내일 다시 쓰거나 내 API 키를 넣어 주세요.') : null);
+      await sendViaUI(page, '장부를 묻는다');
+      const { value: s2 } = await waitFor(async () => {
+        const v = await suggestState(page);
+        return { ok: v && v.extractState === 'error' && /오늘 쓸 수 있는 횟수/.test(v.extract || ''), value: v };
+      }, { label: '하루 한도 안내' });
+      assert(relayCalls().length - from === 1, '하루 한도인데 다시 보냄', relayCalls().length - from);
+      return `중계 1회 성공 · 503→${seq} · 코드 오류: ${s1.extract} · 한도: ${s2.extract}`;
+    },
+  },
+  {
+    id: 'M9-08', ref: '설정·개인정보·D109', name: '설정 화면: 제작자 서버는 서버 주소·접속 코드를 받고, 연결 확인으로 남은 횟수와 쓸 수 있는 모델을 보여 주며, 동의해야 저장된다',
+    async run({ page, ctx, extId }) {
+      await setSettings(ctx, { mode: 'gemini', geminiKey: 'AIza-keep', geminiModel: 'gemini-flash-latest', consent: true, consentFor: 'gemini', consentAt: '2026-12-13T00:00:00Z' });
+      await page.goto(`chrome-extension://${extId}/options/index.html`);
+      await page.waitForSelector('.seg-btn[data-mode="gemini"][aria-checked="true"]');
+      await page.click('.seg-btn[data-mode="relay"]');
+      const ui = await page.evaluate(() => ({
+        title: document.querySelector('#llm-title').textContent,
+        label: document.querySelector('[data-role="key-label"]').textContent,
+        urlShown: !document.querySelector('[data-role="relay-url-field"]').hidden,
+        key: document.querySelector('#apiKey').value,
+        type: document.querySelector('#apiKey').type,
+        consent: document.querySelector('#consent').checked,
+        consentText: document.querySelector('[data-role="consent-text"]').textContent,
+        hint: document.querySelector('[data-role="mode-hint"]').textContent,
+      }));
+      assert(ui.title === '제작자 서버' && ui.label === '접속 코드' && ui.urlShown && ui.key === '' && ui.type === 'password', '제작자 서버 칸 이상', ui);
+      assert(!ui.consent && /중계 서버/.test(ui.consentText) && /Google/.test(ui.consentText) && /저장하지 않고/.test(ui.consentText), '동의 안내 이상(Gemini 동의가 넘어오거나 중계 안내 없음)', ui);
+      assert(/키 없이/.test(ui.hint) && /한도/.test(ui.hint), '방식 설명 이상', ui.hint);
+
+      await page.fill('#relayUrl', 'https://zst-relay.test');
+      await page.fill('#apiKey', 'code-9999');
+      apiMock.handler = (c) => (c.path === '/api/status' ? { status: 200, json: { ok: true, models: ['gemini-flash-lite-latest'], limit: 500, remaining: 42 } } : null);
+      await page.click('#test');
+      await page.waitForSelector('[data-role="test-status"][data-tone="ok"]');
+      const tested = await page.textContent('[data-role="test-status"]');
+      const sc = apiMock.calls.find((c) => c.path === '/api/status');
+      assert(sc && sc.method === 'GET' && sc.headers['x-relay-code'] === 'code-9999', '연결 확인 요청 이상', sc && sc.headers);
+      assert(/오늘 남은 횟수 42번/.test(tested), '남은 횟수 안내 이상', tested);
+      const models = await page.$$eval('#model option', (os) => os.map((o) => o.value));
+      assert(models.join() === 'gemini-flash-lite-latest', '서버가 허용한 모델로 채우지 않음', models);
+
+      await page.click('#save');
+      assert(/동의/.test(await page.textContent('[data-role="save-status"]')), '동의 없이 저장됨');
+      await page.check('#consent');
+      await page.click('#save');
+      await page.waitForSelector('[data-role="save-status"][data-tone="ok"]');
+      const st = (await currentSW(ctx).evaluate(() => chrome.storage.local.get('zst:settings')))['zst:settings'];
+      assert(st.mode === 'relay' && st.relayUrl === 'https://zst-relay.test' && st.relayCode === 'code-9999' && st.relayModel === 'gemini-flash-lite-latest' && st.consentFor === 'relay', '제작자 서버 설정 저장 이상', st);
+      assert(st.geminiKey === 'AIza-keep', 'Gemini 키가 지워짐', st);
+      const saved = await page.textContent('[data-role="save-status"]');
+      const seg = await page.evaluate(() => { const g = document.querySelector('.seg'); const b = [...g.querySelectorAll('.seg-btn')].map((x) => x.getBoundingClientRect()); return { oneRow: b.every((r) => Math.abs(r.top - b[0].top) < 2), fits: g.getBoundingClientRect().right <= g.closest('.card').getBoundingClientRect().right }; });
+      assert(seg.oneRow && seg.fits, '방식 버튼 4개가 한 줄에 들어가지 않음', seg);
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await shot(page, 'm9-08-options-relay');
+
+      await page.click('.seg-btn[data-mode="gemini"]');
+      const back = await page.evaluate(() => ({ key: document.querySelector('#apiKey').value, label: document.querySelector('[data-role="key-label"]').textContent, urlShown: !document.querySelector('[data-role="relay-url-field"]').hidden }));
+      assert(back.key === 'AIza-keep' && back.label === 'API 키' && !back.urlShown, 'Gemini로 돌아갔을 때 칸 이상(코드가 키 칸에 남는 등)', back);
+      return `${tested} · ${saved}`;
+    },
+  },
 ];

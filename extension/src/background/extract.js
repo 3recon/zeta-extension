@@ -100,9 +100,13 @@ ZST.extractCore = (() => {
     const s = await ZST.settings.get();
     const llm = ZST.settings.llmOf(s);
     if (!llm) return null;
-    const name = ZST.settings.PROVIDERS[llm.provider].name;
-    if (!ZST.settings.consentedTo(s, llm.provider)) throw new ZST.llm.LlmError('consent', `옵션 화면에서 대화 전송에 동의해야 ${name}로 추출할 수 있어요.`);
-    if (!llm.apiKey) throw new ZST.llm.LlmError('auth', '옵션 화면에서 API 키를 넣어 주세요.');
+    const who = llm.consentKey || llm.provider;
+    const name = ZST.settings.PROVIDERS[who].name;
+    if (!ZST.settings.consentedTo(s, who)) throw new ZST.llm.LlmError('consent', `옵션 화면에서 대화 전송에 동의해야 ${name}로 추출할 수 있어요.`);
+    if (llm.relay) {
+      if (!llm.relay.url) throw new ZST.llm.LlmError('auth', '옵션 화면에서 제작자 서버 주소를 넣어 주세요.');
+      if (!llm.relay.code) throw new ZST.llm.LlmError('auth', '옵션 화면에서 접속 코드를 넣어 주세요.');
+    } else if (!llm.apiKey) throw new ZST.llm.LlmError('auth', '옵션 화면에서 API 키를 넣어 주세요.');
     return { ...llm, client: llm.provider === 'gemini' ? ZST.gemini : ZST.llm };
   }
 
@@ -110,7 +114,7 @@ ZST.extractCore = (() => {
   async function run(input) {
     const s = await llmSettings();
     if (s) {
-      const raw = await s.client.extract({ apiKey: s.apiKey, model: s.model, input });
+      const raw = await s.client.extract({ apiKey: s.apiKey, relay: s.relay, model: s.model, input });
       return { source: s.provider, model: raw.model || s.model, ...(raw.fallbackFrom ? { fallbackFrom: raw.fallbackFrom } : {}), ...normalize(raw, input) };
     }
     // 키 없음(기본): 기억은 사전, 감정은 온디바이스 모델(D34, 모델 파일이 없으면 사전 감정). FR-21은 보류.
@@ -125,7 +129,7 @@ ZST.extractCore = (() => {
     const s = await llmSettings();
     const fallback = () => normNode({ ...ZST.demo.manual(input), importance: 3 }, 0, input.text, { speaker: ZST.NARRATOR, emotion: 'anticipation', intensity: 1 });
     if (s) {
-      const raw = await s.client.extract({ apiKey: s.apiKey, model: s.model, input, manual: true });
+      const raw = await s.client.extract({ apiKey: s.apiKey, relay: s.relay, model: s.model, input, manual: true });
       const node = normalize(raw, input).nodes[0];
       return { source: s.provider, node: node ? { ...node, importance: 3 } : fallback() };
     }

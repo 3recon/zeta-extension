@@ -65,6 +65,11 @@ ZST.gemini = (() => {
     } catch { /* noop */ }
     // 원인을 알 수 있게 Google이 준 상태·메시지를 서비스 워커 콘솔에 남긴다(키는 남기지 않는다)
     console.warn('[ZST] Gemini HTTP', res.status, gstatus, detail);
+    // 제작자 서버(D109)가 직접 돌려주는 오류. 다른 모델로 넘어가도 풀리지 않으므로 다시 시도하지 않는 코드로 바꾼다
+    if (gstatus === 'BAD_CODE') return new LlmError('auth', '접속 코드가 올바르지 않아요.');
+    if (gstatus === 'DAILY_LIMIT') return new LlmError('quota', detail || '오늘 쓸 수 있는 횟수를 다 썼어요.');
+    if (gstatus === 'SERVER_KEY' || gstatus === 'NOT_CONFIGURED') return new LlmError('relay', detail || '제작자 서버 설정에 문제가 있어요.');
+    if (gstatus === 'MODEL_NOT_ALLOWED') return new LlmError('model', detail || '이 서버에서 쓸 수 없는 모델이에요.');
     // 잘못된 키는 400(API_KEY_INVALID)으로 온다
     if (res.status === 401 || res.status === 403 || reason === 'API_KEY_INVALID' || /API key/i.test(detail)) return new LlmError('auth', 'API 키가 올바르지 않아요.');
     if (res.status === 404) return new LlmError('model', '모델을 찾지 못했어요.');
@@ -79,11 +84,24 @@ ZST.gemini = (() => {
     return new LlmError('request', `요청 오류(${res.status})${detail ? ': ' + detail : ''}`);
   };
 
-  async function call(path, { apiKey, method = 'GET', body }) {
+  // 요청 보낼 곳: 내 키면 Google로 바로, 제작자 서버면 그 서버로(키 대신 접속 코드, D109).
+  // 서버 쪽 주소는 둘뿐이다: 글 만들기(/api/generate)와 연결 확인(/api/status).
+  function target(path, { apiKey, relay, method, body }) {
+    if (!relay) return { url: `${API}${path}`, init: { method, headers: headers(apiKey), body: body && JSON.stringify(body) } };
+    const base = String(relay.url || '').trim().replace(/\/+$/, '');
+    if (!/^https:\/\//.test(base)) throw new LlmError('auth', '제작자 서버 주소를 https://로 시작하게 넣어 주세요.');
+    const h = { 'content-type': 'application/json', 'x-relay-code': relay.code || '' };
+    const m = path.match(/^\/models\/([^:/]+):generateContent$/);
+    if (m) return { url: `${base}/api/generate`, init: { method: 'POST', headers: h, body: JSON.stringify({ model: decodeURIComponent(m[1]), body }) } };
+    return { url: `${base}/api/status`, init: { method: 'GET', headers: h } };
+  }
+
+  async function call(path, { apiKey, relay, method = 'GET', body }) {
+    const { url, init } = target(path, { apiKey, relay, method, body });
     const ctl = new AbortController();
     const t = setTimeout(() => ctl.abort(), TIMEOUT_MS);
     try {
-      const res = await fetch(`${API}${path}`, { method, headers: headers(apiKey), body: body && JSON.stringify(body), signal: ctl.signal });
+      const res = await fetch(url, { ...init, signal: ctl.signal });
       if (!res.ok) throw await httpError(res);
       return await res.json();
     } catch (e) {
@@ -124,13 +142,13 @@ ZST.gemini = (() => {
     }
   }
 
-  async function extractOnce({ apiKey, model, input, manual = false }) {
+  async function extractOnce({ apiKey, relay, model, input, manual = false }) {
     const body = {
       systemInstruction: { parts: [{ text: manual ? ZST.llm.SYSTEM_MANUAL : ZST.llm.SYSTEM }] },
       contents: [{ role: 'user', parts: [{ text: ZST.llm.userContent(input) }] }],
       generationConfig: { responseMimeType: 'application/json', responseSchema: SCHEMA, maxOutputTokens: MAX_OUTPUT },
     };
-    const r = await call(`${modelPath(model)}:generateContent`, { apiKey, method: 'POST', body });
+    const r = await call(`${modelPath(model)}:generateContent`, { apiKey, relay, method: 'POST', body });
     if (r.promptFeedback && r.promptFeedback.blockReason) throw new LlmError('refusal', '이 답변은 Gemini가 분석을 거절했어요.');
     const c = (r.candidates || [])[0];
     if (!c) throw new LlmError('format', '응답에 결과가 없어요.');
@@ -146,7 +164,13 @@ ZST.gemini = (() => {
   }
 
   // 연결 확인: 모델 정보 조회(토큰 비용 없음)로 키와 모델을 확인한다
-  async function test({ apiKey, model }) {
+  async function test({ apiKey, relay, model }) {
+    if (relay) {
+      // 제작자 서버: 접속 코드 확인 + 쓸 수 있는 모델·오늘 남은 횟수(토큰 비용 없음)
+      const s = await call('/status', { relay });
+      const left = s.remaining == null ? '' : ` · 오늘 남은 횟수 ${s.remaining}번`;
+      return { ok: true, model, name: `제작자 서버${left}`, models: s.models || [], remaining: s.remaining };
+    }
     const r = await call(modelPath(model), { apiKey });
     return { ok: true, model: String(r.name || model).replace(/^models\//, ''), name: r.displayName || model };
   }

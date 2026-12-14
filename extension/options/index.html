@@ -18,6 +18,7 @@
       <button type="button" role="radio" class="seg-btn" data-mode="demo" aria-checked="true">기본 (키 없이)</button>
       <button type="button" role="radio" class="seg-btn" data-mode="claude" aria-checked="false">Claude API</button>
       <button type="button" role="radio" class="seg-btn" data-mode="gemini" aria-checked="false">Gemini API</button>
+      <button type="button" role="radio" class="seg-btn" data-mode="relay" aria-checked="false">제작자 서버</button>
     </div>
     <p class="hint" data-role="mode-hint"></p>
   </section>
@@ -25,11 +26,16 @@
   <section class="card" data-role="llm-box" aria-labelledby="llm-title" hidden>
     <h2 id="llm-title">Claude API</h2>
 
+    <label class="field" data-role="relay-url-field" hidden>
+      <span class="label">서버 주소</span>
+      <input type="text" id="relayUrl" autocomplete="off" spellcheck="false" placeholder="https://로 시작하는 주소">
+    </label>
+
     <label class="field">
-      <span class="label">API 키</span>
+      <span class="label" data-role="key-label">API 키</span>
       <input type="password" id="apiKey" autocomplete="off" spellcheck="false" placeholder="sk-ant-로 시작하는 키">
       <span class="hint" data-role="key-where"></span>
-      <span class="hint">키는 이 브라우저의 확장 저장소(chrome.storage.local)에만 저장돼요. 코드나 다른 곳으로 보내지 않아요.</span>
+      <span class="hint" data-role="key-store">키는 이 브라우저의 확장 저장소(chrome.storage.local)에만 저장돼요. 코드나 다른 곳으로 보내지 않아요.</span>
     </label>
 
     <label class="field">

@@ -17,7 +17,7 @@ ZST.MSG = Object.freeze({
 });
 
 // LLM으로 추출한 결과의 source 값(D82). 데모·온디바이스·수동과 구분한다.
-ZST.LLM_SOURCES = Object.freeze(['claude', 'gemini']);
+ZST.LLM_SOURCES = Object.freeze(['claude', 'gemini', 'relay']); // relay: 제작자 서버(D109). 결과의 source는 'gemini'로 남는다
 ZST.isLlmSource = (s) => ZST.LLM_SOURCES.includes(s);
 
 ZST.toFrame = (type, payload) => chrome.runtime.sendMessage({ route: 'frame', type, payload });

@@ -55,7 +55,7 @@ export const geminiReply = (obj, extra = {}) => ({
   },
 });
 
-const API_HOSTS = new Set(['api.anthropic.com', 'generativelanguage.googleapis.com']);
+const API_HOSTS = new Set(['api.anthropic.com', 'generativelanguage.googleapis.com', 'zst-relay.test']); // zst-relay.test: 제작자 서버 흉내(D109)
 
 async function route(ctx) {
   await ctx.route('**/*', (r) => {
