@@ -65,7 +65,7 @@ export default [
         return (await waitFor(async () => { const v = await inputValue(page); return { ok: !!v, value: v }; }, { label: '회상 문장 들어옴' })).value;
       };
       const first = '.stop[data-node-id] .recall-btn'; // 첫 역: 장부 감추기(대사)
-      const narr = await recallOf('.stop:nth-child(4) .recall-btn'); // 18턴 사라진 여인(서술)
+      const narr = await recallOf('.grp:nth-child(2) .stop:nth-child(1) .recall-btn'); // 저잣거리 역의 첫 사건: 18턴 사라진 여인(서술)
       const q = await recallOf(first);
       assert(q === '(회상: 1턴, 주막 · 주모의 두려움) 주모: "이, 이건 아무것도 아니에요" ', '원문 방식 이상', q);
       assert(narr === '(회상: 18턴, 저잣거리 · 놀람) *여인은 돌아보지도 않고 인파 속으로 사라졌다.* ', '서술 원문 표기 이상', narr);

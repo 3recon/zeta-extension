@@ -28,7 +28,7 @@ ZST.panel = (() => {
     pin: svg('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', 12),
   };
   let host, root, left, right, timer;
-  const state = { view: null, demo: false, draft: null, toNow: true, recallStyle: 'mix', openQuests: new Set(), seenQuests: new Set(), roomMenu: false, recap: null }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
+  const state = { openEvents: new Set(), view: null, demo: false, draft: null, toNow: true, recallStyle: 'mix', openQuests: new Set(), seenQuests: new Set(), roomMenu: false, recap: null }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
   const handlers = {};
 
   // ── DOM 도구 ──────────────────────────────────────────
@@ -205,6 +205,7 @@ ZST.panel = (() => {
     state.draft = null;
     state.toNow = true;
     state.openQuests = new Set();
+    state.openEvents = new Set();
     state.seenQuests = new Set();
     state.roomMenu = false;
     state.recap = null;
@@ -225,36 +226,57 @@ ZST.panel = (() => {
   // ── 왼쪽: 스토리 타임라인 = 사건 노선도 (FR-22) ────────
   // 방금 이 답변에서 기록된 사건(FR-03)은 'New'로 강조한다. 다음 답변이 오면 사라진다.
   const isFresh = (ev, v) => ev.recordedTurn === v.turn && ['auto', 'promoted', 'manual'].includes(ev.recordedBy);
+  // 같은 장소에서 이어진 사건은 한 역으로 묶는다(D97). 장소가 없는 사건은 앞 역의 장소를 이어받아 그 역에 들어간다.
+  // 카드는 제목 한 줄로 접어 두고, 지금 위치·방금 기록된 사건·사용자가 펼친 사건만 요약과 버튼까지 보인다.
+  const samePlace = (a, b) => ZST.memKey(a || '') === ZST.memKey(b || '');
   function eventsView(v) {
     if (!v.events.length) return eventsEmpty(v);
-    // 장소가 없는 사건은 앞 역의 장소를 흐리게 이어받는다
     let lastPlace = '';
-    const stations = v.events.map((ev) => {
-      const inherited = !ev.place;
+    const groups = [];
+    v.events.forEach((ev) => {
       const place = ev.place || lastPlace;
       if (ev.place) lastPlace = ev.place;
-      return { ev, place, inherited };
+      const g = groups[groups.length - 1];
+      if (g && samePlace(g.place, place)) g.items.push({ ev, inherited: !ev.place });
+      else groups.push({ place, inherited: !ev.place, items: [{ ev, inherited: !ev.place }] });
     });
     const curId = v.events[v.events.length - 1].id;
-    const line = h('ol', { class: 'line', data: { role: 'event-line' } }, stations.map(({ ev, place, inherited }) => {
+    const stopOf = ({ ev, inherited }) => {
       const cur = ev.id === curId;
       const turns = ev.lastTurn && ev.lastTurn !== ev.turn ? `${ev.turn}턴 · ${ev.lastTurn}턴 다시 등장` : `${ev.turn}턴`;
       const fresh = isFresh(ev, v);
-      return h('li', { class: `stop${cur ? ' cur' : ''}${ev.state === 'resolved' ? ' done' : ''}${fresh ? ' fresh' : ''}`, data: { nodeId: ev.id, kind: 'event' } },
-        h('i', { class: 'pin' }),
-        h('div', { class: 'place' },
-          h('span', { class: `place-name${inherited ? ' inherited' : ''}`, title: inherited ? '앞 장면의 장소를 이어받았어요' : null }, place || '장소 미상'),
-          h('span', { class: 'turn' }, turns),
-          cur ? h('span', { class: 'here' }, '지금 위치') : null,
-          fresh ? h('span', { class: 'fresh-tag', data: { role: 'fresh' } }, ev.recordedBy === 'manual' ? '직접 기억함' : 'New') : null),
-        h('div', { class: 'ev', vars: { '--emo': emoColor(ev.emotion.emotion) }, title: '채팅 입력창으로 끌어다 놓으면 회상 문장이 들어가요', ...draggableCard(ev) },
-          h('div', { class: 'ev-head' }, h('div', { class: 'ev-name' }, ev.name), h('span', { class: 'card-acts' }, editBtn(ev), sourceBtn(ev), recallBtn(ev))),
+      const open = cur || fresh || state.openEvents.has(ev.id);
+      const toggle = (e) => {
+        if (cur || fresh || (e.target.closest && e.target.closest('button'))) return;
+        if (state.openEvents.has(ev.id)) state.openEvents.delete(ev.id); else state.openEvents.add(ev.id);
+        renderLeft();
+      };
+      return h('li', { class: `stop${cur ? ' cur' : ''}${ev.state === 'resolved' ? ' done' : ''}${fresh ? ' fresh' : ''}${open ? ' open' : ''}${inherited ? ' inherited' : ''}`, data: { nodeId: ev.id, kind: 'event' } },
+        h('div', { class: 'ev', vars: { '--emo': emoColor(ev.emotion.emotion) }, title: open ? '채팅 입력창으로 끌어다 놓으면 회상 문장이 들어가요' : '눌러서 펼치기', 'aria-expanded': String(open), onclick: toggle, ...draggableCard(ev) },
+          h('div', { class: 'ev-head' },
+            h('div', { class: 'ev-name' }, ev.name),
+            fresh ? h('span', { class: 'fresh-tag', data: { role: 'fresh' } }, ev.recordedBy === 'manual' ? '직접 기억함' : 'New') : null,
+            ev.state !== 'open' && !open ? h('i', { class: `st-dot st-${ev.state}`, title: ZST.EVENT_STATE.ko[ev.state] || '' }) : null,
+            h('span', { class: 'turn' }, turns),
+            h('span', { class: 'card-acts' }, editBtn(ev), sourceBtn(ev), recallBtn(ev))),
           h('div', { class: 'ev-text' }, ev.summary),
           h('div', { class: 'meta' },
             ev.state !== 'open' ? h('span', { class: `st st-${ev.state}` }, ZST.EVENT_STATE.ko[ev.state] || '') : null,
             editedTag(ev))));
+    };
+    return h('ol', { class: 'line', data: { role: 'event-line' } }, groups.map((g) => {
+      const cur = g.items.some((x) => x.ev.id === curId);
+      const done = g.items.every((x) => x.ev.state === 'resolved');
+      const first = g.items[0].ev.turn;
+      const last = g.items[g.items.length - 1].ev.turn;
+      return h('li', { class: `grp${cur ? ' cur' : ''}${done ? ' done' : ''}`, data: { role: 'station' } },
+        h('i', { class: 'pin' }),
+        h('div', { class: 'place' },
+          h('span', { class: `place-name${g.inherited ? ' inherited' : ''}`, title: g.inherited ? '앞 장면의 장소를 이어받았어요' : null }, g.place || '장소 미상'),
+          h('span', { class: 'turn' }, first === last ? `${first}턴` : `${first}~${last}턴`),
+          cur ? h('span', { class: 'here' }, '지금 위치') : null),
+        h('ul', { class: 'evs' }, g.items.map(stopOf)));
     }));
-    return line;
   }
 
   function eventsEmpty() {
@@ -295,6 +317,7 @@ ZST.panel = (() => {
     const node = state.view.events.find((n) => n.id === id);
     if (!node) return;
     state.toNow = false;
+    state.openEvents.add(id);
     renderLeft();
     const el = $(`[data-role="left-body"] [data-node-id="${CSS.escape(id)}"]`);
     if (!el) return;

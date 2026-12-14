@@ -138,32 +138,44 @@ ZST.theme = (() => {
     /* 사건 노선도 (FR-22) */
     .line { position: relative; list-style: none; margin: 0; padding: 0 0 0 22px; }
     .line::before { content: ""; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; background: ${t.elevated}; border-radius: 1px; }
-    .stop { position: relative; padding-bottom: 16px; }
-    .stop:last-child { padding-bottom: 0; }
+    .grp { position: relative; padding-bottom: 14px; }
+    .grp:last-child { padding-bottom: 0; }
+    .evs { list-style: none; margin: 6px 0 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+    .stop { position: relative; }
     .pin {
       position: absolute; left: -22px; top: 3px; width: 16px; height: 16px; border-radius: 50%;
       background: ${t.surface}; border: 2px solid ${t.muted};
     }
-    .stop.done .pin { border-color: ${t.success}; }
-    .stop.cur .pin { border-color: ${t.accent}; background: ${t.accent}; box-shadow: 0 0 0 4px ${t.accentSoft}; }
+    .grp.done .pin { border-color: ${t.success}; }
+    .grp.cur .pin { border-color: ${t.accent}; background: ${t.accent}; box-shadow: 0 0 0 4px ${t.accentSoft}; }
     .place { display: flex; align-items: baseline; gap: 6px; flex-wrap: wrap; font-size: 13px; font-weight: 600; }
     .place-name.inherited { color: ${t.text3}; font-weight: 500; }
     .place .turn { font-size: 11px; font-weight: 500; color: ${t.text3}; }
     .place .here { font-size: 11px; font-weight: 600; color: ${t.accentText}; }
     .ev {
-      margin-top: 6px; padding: 9px 10px; border-radius: 10px;
+      padding: 9px 10px; border-radius: 10px;
       background: ${t.bg}; border: 1px solid ${t.line}; border-left: 3px solid var(--emo, ${t.muted});
     }
     .ev-name { font-size: 11px; font-weight: 600; color: ${t.text3}; }
     .ev-text { font-size: 13px; color: ${t.text}; word-break: keep-all; margin-top: 2px; }
     .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
     .meta:empty { display: none; }
+    /* 접힌 카드: 제목 한 줄. 누르면 펼친다 (D97) */
+    .ev-head .turn { flex: none; margin-left: auto; font-size: 10px; font-weight: 500; color: ${t.muted}; white-space: nowrap; }
+    .stop:not(.open) .ev { padding: 6px 10px; cursor: pointer; }
+    .stop:not(.open) .ev-name { font-size: 13px; font-weight: 500; color: ${t.text2}; }
+    .stop:not(.open) .ev:hover .ev-name { color: ${t.text}; }
+    .stop:not(.open) .ev-text, .stop:not(.open) .meta, .stop:not(.open) .card-acts { display: none; }
+    .st-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: ${t.muted}; }
+    .st-dot.st-quest { background: ${t.accent}; }
+    .st-dot.st-resolved { background: ${t.success}; }
+    .stop.done:not(.open) .ev-name { color: ${t.text3}; }
     .empty-note { font-size: 12px; color: ${t.muted}; padding: 10px 2px; word-break: keep-all; }
 
     /* 새로 기록된 사건 (FR-03) */
     .fresh-tag { font-size: 11px; font-weight: 600; color: ${t.text}; background: ${t.primary}; border-radius: ${t.radiusPill}; padding: 1px 8px; }
     .stop.fresh .ev { border-top-color: rgba(124, 103, 255, .55); border-right-color: rgba(124, 103, 255, .55); border-bottom-color: rgba(124, 103, 255, .55); box-shadow: 0 0 0 1px rgba(124, 103, 255, .25); animation: slide .35s ${t.ease}; }
-    .stop.fresh .pin { border-color: ${t.accent}; }
+    .grp:has(.stop.fresh) .pin { border-color: ${t.accent}; }
     /* 회상 넣기 (FR-06, FR-15) */
     .ev-head { display: flex; align-items: center; gap: 6px; justify-content: space-between; min-width: 0; }
     .ev-head .ev-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

@@ -122,7 +122,7 @@ export default [
     },
   },
   {
-    id: 'M4-06', ref: 'FR-22·D53·D90', name: '타임라인: 시연용 이야기를 불러오면 장소를 따라 역 7개가 이어지고, 장소 이어받기·지금 위치가 동작하고, 거르기 줄·진행 중 배지는 없다',
+    id: 'M4-06', ref: 'FR-22·D53·D90·D97', name: '타임라인: 시연용 이야기를 불러오면 장소를 따라 역 7개가 이어지고, 같은 장소는 한 역으로 묶이고, 지금 위치만 펼쳐지며(누르면 펼침), 거르기 줄·진행 중 배지는 없다',
     async run({ page, ctx }) {
       await open(page);
       const m = await seed(page);
@@ -133,6 +133,13 @@ export default [
       assert(m.stations[1].state === '해결됨' && !m.stations.some((s) => s.fresh), '상태·새로 기록됨 표시 이상(불러온 사건에는 붙지 않음)', m.stations.slice(0, 2));
       assert(m.turn === '41턴' && m.eventsN === '7', '머리 표시 이상', m);
       await shot(page, 'm4-06-line');
+      assert(m.groups.join() === '주막:3,저잣거리:2,관아:2' && m.stations[6].grpTurn === '34~41턴', '같은 장소 사건이 한 역으로 묶이지 않음(D97)', { groups: m.groups, t: m.stations[6].grpTurn });
+      assert(m.stations.filter((s) => s.open).length === 1 && m.stations[6].open, '지금 위치만 펼쳐져야 함(D97)', m.stations.map((s) => s.open));
+      await clickPanel(page, `.stop[data-node-id="${m.stations[0].id}"] .ev`);
+      const opened = await waitMemory(page, (x) => x.stations[0].open, '누르면 펼침');
+      assert(opened.stations.filter((s) => s.open).length === 2, '펼친 카드 수 이상', opened.stations.map((s) => s.open));
+      await clickPanel(page, `.stop[data-node-id="${m.stations[0].id}"] .ev`);
+      await waitMemory(page, (x) => !x.stations[0].open, '다시 누르면 접힘');
       assert(m.openOnly === null && !(await page.evaluate(() => document.getElementById('zst-root').shadowRoot.querySelector('.filter'))), '거르기 줄(장소를 따라 이어진 사건·진행 중만)이 남음');
       assert(m.stations.every((s) => s.state !== '진행 중' && !s.emo), '진행 중 배지나 감정 태그가 남음', m.stations.map((s) => [s.state, s.emo]));
       const room = await readRoom(ctx, ROOMS.A);

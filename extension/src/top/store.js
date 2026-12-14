@@ -12,7 +12,7 @@ ZST.store = (() => {
   const MAX_TEXT = 2000;
   const MAX_SEGMENT = 600;
   const QUEUE_TURNS = 10; // FR-03: 대기열의 사건이 이만큼 턴 안에 다시 나오지 않으면 버린다
-  const RECORD_MIN = 2; // FR-03: 이 중요도 이상이면 바로 기록한다
+  const RECORD_MIN = 3; // FR-03: 이 중요도 이상이면 바로 기록한다(D97: 2→3, 2·1은 대기열)
   const keyOf = (roomId) => `zst:room:${roomId}`;
   let chain = Promise.resolve(); // 저장을 한 줄로 세워 동시 쓰기 충돌을 막는다
 
@@ -300,7 +300,7 @@ ZST.store = (() => {
     if (result.ok) {
       room.lastSource = result.source;
       msg.emotions = result.emotions;
-      // FR-03 자동 기록: 중요도 2 이상은 바로, 1은 대기열. 대기열·버린 사건이 다시 나오면 기록한다. 지운 사건은 다시 기록하지 않는다.
+      // FR-03 자동 기록: 중요도 3은 바로, 2·1은 대기열(D97). 대기열·버린 사건이 다시 나오면 기록한다. 지운 사건은 다시 기록하지 않는다.
       result.nodes.forEach((v) => {
         if (v.kind && v.kind !== 'event') return;
         const app = appearanceOf({ turn: msg.turn, emotion: v.emotion, place: v.place, quote: v.quote, sourceId: msg.id, sourceHash: msg.hash });

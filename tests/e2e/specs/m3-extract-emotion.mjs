@@ -98,7 +98,7 @@ export default [
     },
   },
   {
-    id: 'M3-04', ref: 'FR-02·FR-03·FR-14', name: 'Claude 모드: 요청 형식(키·버전·JSON 스키마·중요도·대체 모델)과 결과 검사(사건만·최대 3개·원문 보정·중요도순·대기열)',
+    id: 'M3-04', ref: 'FR-02·FR-03·FR-14', name: 'Claude 모드: 요청 형식(키·버전·JSON 스키마·중요도·대체 모델)과 결과 검사(사건만·최대 3개·원문 보정·중요도순·중요도 3만 바로 기록, 2·1은 대기열)',
     async run({ page, ctx }) {
       await setSettings(ctx, CLAUDE);
       const ev = (o) => ({ aliases: [], place: '', people: [], state: 'open', links: [], speaker: '서술', emotion: 'fear', intensity: 1, reinject: o.name, summary: o.name, importance: 2, ...o });
@@ -125,6 +125,7 @@ export default [
       const nodeSchema = call.body.output_config.format.schema.properties.nodes.items;
       assert(!nodeSchema.properties.kind && nodeSchema.properties.importance.enum.join() === '1,2,3' && ['place', 'people', 'state', 'links', 'aliases', 'importance'].every((k) => nodeSchema.required.includes(k)), 'v4 스키마(사건만·중요도) 아님', nodeSchema);
       assert(/사건만 고른다/.test(call.body.system) && /importance: 3 = /.test(call.body.system) && /바로 타임라인에 들어간다/.test(call.body.system), '지시문에 사건만·중요도·자동 기록 설명 없음');
+      assert(/도착한 곳이나 지나간 곳이 아니라 사건이 벌어진 곳을 고른다/.test(call.body.system) && /2~3어절로 짧게/.test(call.body.system) && /현장 도착, 소집, 보고처럼 이야기를 진행시키기만 하는 일은 3이 아니다/.test(call.body.system), '장소 규칙(D98)·중요도 3 기준(D97)이 지시문에 없음');
       const content = call.body.messages[0].content;
       assert(/\[주모\] "이, 이건/.test(content) && /\[서술\]/.test(content) && /장부를 보여 달라고 한다/.test(content), '요청에 화자 표시·직전 메시지 없음', content);
       assert(/# 이미 있는 기억\n\(없음\)/.test(content) && /# 지금 위치/.test(content), '요청에 이미 있는 기억·지금 위치 없음', content);
@@ -133,13 +134,13 @@ export default [
       const r = await readRoom(ctx, ROOMS.A);
       const ai = lastAi(r);
       const names = r.nodes.map((n) => `${n.name}:${n.status}`);
-      assert(names.join() === '장부 감추기:confirmed,부엌 도주:confirmed,수결 발견:suggested', '중요도순 3개·자동 기록·대기열 이상', names);
+      assert(names.join() === '장부 감추기:confirmed,부엌 도주:suggested,수결 발견:suggested', '중요도순 3개·자동 기록·대기열 이상', names);
       assert(!r.nodes.some((n) => ['장부', '김 진사', '네 번째 사건'].includes(n.name)), '물품·인물·넷째 사건을 걸러내지 못함', names);
       assert(r.nodes.every((n) => ai.text.includes(n.quote) && n.source === 'claude' && n.kind === 'event'), '원문 보정 실패', r.nodes.map((n) => n.quote));
       assert(ai.emotions.length === 1 && ai.emotions[0].speaker === '주모', '잘못된 감정 값을 걸러내지 못함', ai.emotions);
-      assert(s.extract === 'Claude · 새로 기록 2개' && s.queued === 1, '추출 상태·대기열 수 이상', s);
+      assert(s.extract === 'Claude · 새로 기록 1개' && s.queued === 2, '추출 상태·대기열 수 이상', s);
       const m = await memoryState(page);
-      assert(m.stations.length === 2 && !m.stations.some((x) => x.name === '수결 발견'), '대기열 사건이 타임라인에 보임', m.stations.map((x) => x.name));
+      assert(m.stations.length === 1 && !m.stations.some((x) => ['수결 발견', '부엌 도주'].includes(x.name)), '대기열 사건이 타임라인에 보임', m.stations.map((x) => x.name));
       return `${names.join(', ')} · ${s.extract}`;
     },
   },
