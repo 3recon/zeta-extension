@@ -235,16 +235,15 @@ export default [
     },
   },
   {
-    id: 'M3-09', ref: '설정', name: '패널의 "설정" 버튼이 옵션 화면을 연다',
-    async run({ page, ctx, extId }) {
+    id: 'M3-09', ref: '설정·D112', name: '패널에는 설정 버튼이 없다(설치 직후 바로 쓰므로 옵션 화면은 확장 세부정보에서만 연다)',
+    async run({ page }) {
       await open(page);
-      const opened = ctx.waitForEvent('page', { timeout: 8000 });
-      await page.evaluate(() => document.getElementById('zst-root').shadowRoot.querySelector('[data-role="options"]').click());
-      const p = await opened;
-      await p.waitForLoadState();
-      assert(p.url() === `chrome-extension://${extId}/options/index.html`, '옵션 화면이 아님', p.url());
-      await p.close();
-      return p.url().replace(extId, '<id>');
+      const r = await page.evaluate(() => {
+        const sr = document.getElementById('zst-root').shadowRoot;
+        return { btn: !!sr.querySelector('[data-role="options"]'), labels: [...sr.querySelectorAll('button')].map((b) => b.textContent.trim()).filter((t) => t === '설정') };
+      });
+      assert(!r.btn && !r.labels.length, '패널에 설정 버튼이 남아 있음', r);
+      return '설정 버튼 없음';
     },
   },
 ];

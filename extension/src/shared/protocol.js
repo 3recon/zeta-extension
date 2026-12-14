@@ -13,7 +13,6 @@ ZST.MSG = Object.freeze({
   RECALL_INSERT: 'recall/insert', // 바깥 → iframe: 회상 문장을 입력창 커서 위치에 넣기 (FR-06)
   SOURCE_GO: 'source/go', // 바깥 → iframe: 원문 메시지로 이동 (FR-10)
   SETTINGS_MODE: 'settings/mode', // 바깥 → SW: 추출 방식·회상 문장 방식만 묻기 (API 키는 콘텐츠 스크립트로 넘기지 않는다)
-  OPEN_OPTIONS: 'options/open', // 바깥 → SW: 옵션 화면 열기
 });
 
 // LLM으로 추출한 결과의 source 값(D82). 데모·온디바이스·수동과 구분한다.
