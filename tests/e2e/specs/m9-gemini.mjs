@@ -316,20 +316,14 @@ export default [
   {
     id: 'M9-07', ref: 'FR-02·개인정보·D109', name: '제작자 서버 모드: 키 대신 접속 코드로 중계 서버에 보내고, 과부하면 다른 모델로 넘어가며, 코드 오류·하루 한도는 그대로 알린다',
     async run({ page, ctx }) {
-      const RELAY = { ...GEMINI, mode: 'relay', geminiKey: '', relayUrl: 'https://zst-relay.test/', relayCode: 'code-1234', relayModel: 'gemini-flash-latest', consentFor: 'relay' };
+      // 동의는 받지 않는다(D111): 동의 기록이 없어도 보낸다
+      const RELAY = { ...GEMINI, mode: 'relay', geminiKey: '', relayUrl: 'https://zst-relay.test/', relayCode: 'code-1234', relayModel: 'gemini-flash-latest', consent: false, consentFor: null };
       const ok = { emotions: [{ speaker: '나레이션', emotion: 'fear', intensity: 2 }], nodes: [] };
       const relayCalls = () => apiMock.calls.filter((c) => c.host === 'zst-relay.test' && c.method === 'POST');
       const err = (status, code, message) => ({ status, json: { error: { code: status, status: code, message } } });
 
-      // 동의를 Gemini에만 했다면 제작자 서버로 보내지 않는다
-      await setSettings(ctx, { ...RELAY, consentFor: 'gemini' });
-      apiMock.handler = () => geminiReply(ok);
-      await open(page);
-      await sendViaUI(page, '장부를 살핀다');
-      const { value: s0 } = await waitExtract(page, 'error');
-      assert(apiMock.calls.length === 0 && /제작자 서버/.test(s0.extract) && /동의/.test(s0.extract), '동의 없이 전송되거나 안내 이상', { calls: apiMock.calls.length, extract: s0.extract });
-
       await setSettings(ctx, RELAY);
+      await open(page);
       apiMock.handler = (c) => (c.path === '/api/generate' ? geminiReply(ok, { model: 'gemini-relay-test-001' }) : null);
       await say(page, ctx, '장부를 펼친다');
       const c1 = relayCalls()[0];
@@ -366,7 +360,7 @@ export default [
     },
   },
   {
-    id: 'M9-08', ref: '설정·개인정보·D109', name: '설정 화면: 제작자 서버는 서버 주소·접속 코드를 받고, 연결 확인으로 남은 횟수와 쓸 수 있는 모델을 보여 주며, 동의해야 저장된다',
+    id: 'M9-08', ref: '설정·D109·D111', name: '설정 화면: 제작자 서버는 동의 칸 없이 서버 주소·접속 코드(선택)를 받고, 연결 확인으로 남은 횟수와 쓸 수 있는 모델을 보여 주며, 코드 없이도 저장된다',
     async run({ page, ctx, extId }) {
       await setSettings(ctx, { mode: 'gemini', geminiKey: 'AIza-keep', geminiModel: 'gemini-flash-latest', consent: true, consentFor: 'gemini', consentAt: '2026-12-13T00:00:00Z' });
       await page.goto(`chrome-extension://${extId}/options/index.html`);
@@ -382,8 +376,8 @@ export default [
         consentText: document.querySelector('[data-role="consent-text"]').textContent,
         hint: document.querySelector('[data-role="mode-hint"]').textContent,
       }));
-      assert(ui.title === '제작자 서버' && ui.label === '접속 코드' && ui.urlShown && ui.key === '' && ui.type === 'password', '제작자 서버 칸 이상', ui);
-      assert(!ui.consent && /중계 서버/.test(ui.consentText) && /Google/.test(ui.consentText) && /저장하지 않고/.test(ui.consentText), '동의 안내 이상(Gemini 동의가 넘어오거나 중계 안내 없음)', ui);
+      assert(ui.title === '제작자 서버' && ui.label === '접속 코드 (선택)' && ui.urlShown && ui.key === '' && ui.type === 'password', '제작자 서버 칸 이상', ui);
+      assert(await page.isHidden('.consent'), '제작자 서버인데 동의 칸이 보임');
       assert(/키 없이/.test(ui.hint) && /한도/.test(ui.hint), '방식 설명 이상', ui.hint);
 
       const prefilled = await page.inputValue('#relayUrl');
@@ -401,12 +395,10 @@ export default [
       assert(models.join() === 'gemini-flash-lite-latest', '서버가 허용한 모델로 채우지 않음', models);
 
       await page.click('#save');
-      assert(/동의/.test(await page.textContent('[data-role="save-status"]')), '동의 없이 저장됨');
-      await page.check('#consent');
       await page.click('#save');
       await page.waitForSelector('[data-role="save-status"][data-tone="ok"]');
       const st = (await currentSW(ctx).evaluate(() => chrome.storage.local.get('zst:settings')))['zst:settings'];
-      assert(st.mode === 'relay' && st.relayUrl === 'https://zst-relay.test' && st.relayCode === 'code-9999' && st.relayModel === 'gemini-flash-lite-latest' && st.consentFor === 'relay', '제작자 서버 설정 저장 이상', st);
+      assert(st.mode === 'relay' && st.relayUrl === 'https://zst-relay.test' && st.relayCode === 'code-9999' && st.relayModel === 'gemini-flash-lite-latest', '제작자 서버 설정 저장 이상', st);
       assert(st.geminiKey === 'AIza-keep', 'Gemini 키가 지워짐', st);
       const saved = await page.textContent('[data-role="save-status"]');
       const seg = await page.evaluate(() => { const g = document.querySelector('.seg'); const b = [...g.querySelectorAll('.seg-btn')].map((x) => x.getBoundingClientRect()); return { oneRow: b.every((r) => Math.abs(r.top - b[0].top) < 2), fits: g.getBoundingClientRect().right <= g.closest('.card').getBoundingClientRect().right }; });
@@ -418,6 +410,27 @@ export default [
       const back = await page.evaluate(() => ({ key: document.querySelector('#apiKey').value, label: document.querySelector('[data-role="key-label"]').textContent, urlShown: !document.querySelector('[data-role="relay-url-field"]').hidden }));
       assert(back.key === 'AIza-keep' && back.label === 'API 키' && !back.urlShown, 'Gemini로 돌아갔을 때 칸 이상(코드가 키 칸에 남는 등)', back);
       return `${tested} · ${saved}`;
+    },
+  },
+  {
+    id: 'M9-09', ref: 'FR-02·D111', name: '설치 직후(설정 없음): 제작자 서버로 켜져 있어 동의·코드 없이 AI 답변을 바로 기록하고, 설정 화면도 제작자 서버를 보여 준다',
+    async run({ page, ctx, extId }) {
+      await currentSW(ctx).evaluate(() => chrome.storage.local.remove('zst:settings'));
+      const ok = { emotions: [{ speaker: '나레이션', emotion: 'surprise', intensity: 2 }], nodes: [] };
+      apiMock.handler = (c) => (c.host === 'zeta-extension-relay.vercel.app' && c.path === '/api/generate' ? geminiReply(ok, { model: 'gemini-relay-live-001' }) : null);
+      await open(page);
+      const demoBadge = await page.evaluate(() => document.querySelector('#zst-root').shadowRoot.querySelector('[data-role="demo"]:not([hidden])') != null);
+      await say(page, ctx, '처음 써 본다');
+      const c = apiMock.calls.find((x) => x.host === 'zeta-extension-relay.vercel.app');
+      assert(c && c.method === 'POST' && c.path === '/api/generate' && !c.headers['x-goog-api-key'] && c.body.model === 'gemini-flash-latest', '설치 직후 제작자 서버로 보내지 않음', c && { path: c.path, model: c.body && c.body.model });
+      const e = (await readRoom(ctx, ROOMS.A)).messages.filter((m) => m.role === 'ai').at(-1).extract;
+      assert(e.status === 'done' && e.source === 'gemini' && e.model === 'gemini-relay-live-001', '설치 직후 기록 이상', e);
+
+      await page.goto(`chrome-extension://${extId}/options/index.html`);
+      await page.waitForSelector('.seg-btn[data-mode="relay"][aria-checked="true"]');
+      const ui = await page.evaluate(() => ({ url: document.querySelector('#relayUrl').value, consentHidden: document.querySelector('.consent').hidden }));
+      assert(ui.url === 'https://zeta-extension-relay.vercel.app' && ui.consentHidden, '설정 화면 첫 상태 이상', ui);
+      return `데모 표시 ${demoBadge ? '있음' : '없음'} · ${c.path} · ${e.model}`;
     },
   },
 ];

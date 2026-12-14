@@ -105,7 +105,6 @@ ZST.extractCore = (() => {
     if (!ZST.settings.consentedTo(s, who)) throw new ZST.llm.LlmError('consent', `옵션 화면에서 대화 전송에 동의해야 ${name}로 추출할 수 있어요.`);
     if (llm.relay) {
       if (!llm.relay.url) throw new ZST.llm.LlmError('auth', '옵션 화면에서 제작자 서버 주소를 넣어 주세요.');
-      if (!llm.relay.code) throw new ZST.llm.LlmError('auth', '옵션 화면에서 접속 코드를 넣어 주세요.');
     } else if (!llm.apiKey) throw new ZST.llm.LlmError('auth', '옵션 화면에서 API 키를 넣어 주세요.');
     return { ...llm, client: llm.provider === 'gemini' ? ZST.gemini : ZST.llm };
   }

@@ -11,7 +11,7 @@
     h2 { margin: 0 0 12px; font-size: 15px; font-weight: 600; }
     .sub { margin: 6px 0 0; color: ${t.text3}; font-size: 14px; }
     .card { background: ${t.surface}; border: 1px solid ${t.line}; border-radius: ${t.radiusLg}; padding: 20px; }
-    .card[hidden], .field[hidden] { display: none; }
+    .card[hidden], .field[hidden], .consent[hidden] { display: none; }
     .seg { display: inline-flex; gap: 4px; padding: 4px; background: ${t.bg}; border-radius: ${t.radiusPill}; }
     .seg-btn {
       all: unset; cursor: pointer; height: 36px; padding: 0 16px; border-radius: ${t.radiusPill};
@@ -64,14 +64,14 @@
     demo: 'API 키 없이 이 컴퓨터 안에서 찾아요. 사건과 감정은 내장 사전이 찾아요. 대화는 어디로도 전송되지 않아요.',
     claude: '새 AI 답변마다 Claude를 한 번 불러 사건 기록·감정·퀘스트 발행·진행 판정을 함께 받아요. API 사용료는 내 키로 청구돼요.',
     gemini: '새 AI 답변마다 Gemini를 한 번 불러 사건 기록·감정·퀘스트 발행·진행 판정을 함께 받아요. 무료 등급은 호출 수 제한이 있고, 그 밖의 사용료는 내 키로 청구돼요.',
-    relay: '제작자가 체험용으로 열어 둔 서버가 Gemini를 대신 불러요. 내 API 키 없이 실제 대화로 써 볼 수 있어요. 하루 사용 횟수에 한도가 있어요.',
+    relay: '설치하면 바로 이 방식으로 켜져 있어요. 제작자가 체험용으로 열어 둔 서버가 Gemini를 대신 불러서, 내 API 키 없이 실제 대화로 기록해요. 하루 사용 횟수에 한도가 있어요.',
   };
   const PROVIDER_UI = {
     claude: { title: 'Claude API', placeholder: 'sk-ant-로 시작하는 키', where: 'console.anthropic.com의 API Keys에서 만들 수 있어요.', company: 'Anthropic' },
     gemini: { title: 'Gemini API', placeholder: 'AIza로 시작하는 키', where: 'aistudio.google.com의 Get API key에서 만들 수 있어요. 무료 등급으로 보낸 내용은 Google이 서비스 개선에 쓸 수 있어요.', company: 'Google' },
     relay: {
-      title: '제작자 서버', keyLabel: '접속 코드', placeholder: '안내받은 접속 코드',
-      where: '제작자에게 안내받은 코드를 넣어요. 코드가 없으면 Claude·Gemini API에 내 키를 넣어 쓸 수 있어요.',
+      title: '제작자 서버', keyLabel: '접속 코드 (선택)', placeholder: '비워 두면 돼요',
+      where: '지금은 코드 없이 쓸 수 있어요. 하루 한도를 다 쓰면 Claude·Gemini API에 내 키를 넣어 쓸 수 있어요.',
       store: '접속 코드는 이 브라우저의 확장 저장소(chrome.storage.local)에만 저장돼요.',
       company: '제작자의 중계 서버(Vercel)를 거쳐 Google', extra: ' 중계 서버는 내용을 저장하지 않고 넘기기만 해요.',
     },
@@ -115,6 +115,7 @@
       $('[data-role="key-where"]').textContent = ui.where;
       fillModels(mode);
       $('#consent').checked = state.consentFor === mode;
+      $('.consent').hidden = mode === 'relay'; // 제작자 서버는 동의 없이 바로 쓴다(D111)
       const ct = $('[data-role="consent-text"]');
       ct.replaceChildren(`${ui.title}를 쓰면 새 AI 답변이 끝날 때마다 `, Object.assign(document.createElement('strong'), { textContent: '그 답변과 직전 내 메시지' }),
         `, 타임라인에 기록된 사건 이름과 열린 퀘스트가 ${ui.company}로 전송돼요.${ui.extra || ''} 기본 모드에서는 아무것도 전송하지 않아요.`);
@@ -156,8 +157,8 @@
     const m = state.mode;
     if (isLlm(m)) {
       if (m === 'relay' && !/^https:\/\//.test(state.relayUrl)) return say('[data-role="save-status"]', '서버 주소를 https://로 시작하게 넣어 주세요.', 'error');
-      if (!state.keys[m]) return say('[data-role="save-status"]', m === 'relay' ? '접속 코드를 넣어 주세요.' : 'API 키를 넣어 주세요.', 'error');
-      if (state.consentFor !== m) return say('[data-role="save-status"]', `대화 전송에 동의해야 ${PROVIDER_UI[m].title}를 쓸 수 있어요.`, 'error');
+      if (m !== 'relay' && !state.keys[m]) return say('[data-role="save-status"]', 'API 키를 넣어 주세요.', 'error');
+      if (m !== 'relay' && state.consentFor !== m) return say('[data-role="save-status"]', `대화 전송에 동의해야 ${PROVIDER_UI[m].title}를 쓸 수 있어요.`, 'error');
     }
     const consent = !!state.consentFor;
     const prev = await ZST.settings.get();
@@ -183,7 +184,7 @@
   async function test() {
     const apiKey = $('#apiKey').value.trim();
     const p = state.mode;
-    if (!apiKey) return say('[data-role="test-status"]', p === 'relay' ? '접속 코드를 넣어 주세요.' : 'API 키를 넣어 주세요.', 'error');
+    if (!apiKey && p !== 'relay') return say('[data-role="test-status"]', 'API 키를 넣어 주세요.', 'error');
     $('#test').disabled = true;
     say('[data-role="test-status"]', '확인하는 중이에요…');
     try {

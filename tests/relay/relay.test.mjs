@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { handle, makeCounter, _resetMemoryCounter } from '../../relay/lib/relay.mjs';
 
-const ENV = { GEMINI_API_KEY: 'server-key-test', RELAY_CODE: 'open-sesame', DAILY_LIMIT: '3' };
+const ENV = { GEMINI_API_KEY: 'server-key-test', RELAY_CODE: 'open-sesame', REQUIRE_CODE: 'true', DAILY_LIMIT: '3' };
 const BASE = 'https://zst-relay.test';
 const genBody = (model = 'gemini-flash-latest', extra = {}) => JSON.stringify({
   model,
@@ -33,16 +33,29 @@ test('미리 묻기(OPTIONS)에는 CORS 허용으로 답한다', async () => {
   assert.match(res.headers.get('access-control-allow-headers'), /x-relay-code/);
 });
 
-test('키나 접속 코드가 설정되지 않은 서버는 아무 요청도 넘기지 않는다', async () => {
+test('코드 검사를 켰는데 접속 코드가 설정되지 않은 서버는 아무 요청도 넘기지 않는다', async () => {
   _resetMemoryCounter();
   const g = fakeGoogle();
-  const { res, body } = await run(req('/api/generate', { body: genBody() }), { GEMINI_API_KEY: 'k' }, g);
+  const { res, body } = await run(req('/api/generate', { body: genBody() }), { GEMINI_API_KEY: 'k', REQUIRE_CODE: 'true' }, g);
   assert.equal(res.status, 500);
   assert.equal(body.error.status, 'NOT_CONFIGURED');
   assert.equal(g.calls.length, 0);
 });
 
-test('접속 코드가 없거나 틀리면 401, Google로 보내지 않는다', async () => {
+test('기본(REQUIRE_CODE 없음)은 접속 코드 없이 쓸 수 있다. 키가 없으면 여전히 막는다', async () => {
+  _resetMemoryCounter();
+  const open = { GEMINI_API_KEY: 'server-key-test', RELAY_CODE: 'open-sesame', DAILY_LIMIT: '3' };
+  const g = fakeGoogle();
+  const { res } = await run(req('/api/generate', { code: null, body: genBody() }), open, g);
+  assert.equal(res.status, 200);
+  assert.equal(g.calls.length, 1);
+  const st = await run(req('/api/status', { method: 'GET', code: null }), { GEMINI_API_KEY: 'k' });
+  assert.equal(st.res.status, 200, 'RELAY_CODE가 없어도 동작');
+  const noKey = await run(req('/api/status', { method: 'GET', code: null }), {});
+  assert.equal(noKey.res.status, 500);
+});
+
+test('REQUIRE_CODE=true면 접속 코드가 없거나 틀릴 때 401, Google로 보내지 않는다', async () => {
   _resetMemoryCounter();
   for (const code of [null, '', 'open-sesam', 'open-sesame!']) {
     const g = fakeGoogle();

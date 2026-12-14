@@ -55,7 +55,7 @@ export const geminiReply = (obj, extra = {}) => ({
   },
 });
 
-const API_HOSTS = new Set(['api.anthropic.com', 'generativelanguage.googleapis.com', 'zst-relay.test']); // zst-relay.test: 제작자 서버 흉내(D109)
+const API_HOSTS = new Set(['api.anthropic.com', 'generativelanguage.googleapis.com', 'zst-relay.test', 'zeta-extension-relay.vercel.app']); // zst-relay.test: 제작자 서버 흉내(D109)
 
 async function route(ctx) {
   await ctx.route('**/*', (r) => {
@@ -171,7 +171,8 @@ export async function waitConnected(page, roomId, opts = {}) {
 export async function resetState(ctx) {
   apiMock.handler = null;
   apiMock.calls.length = 0;
-  await currentSW(ctx).evaluate(() => chrome.storage.local.clear());
+  // 설치 기본값은 제작자 서버(D111)라, 다른 케이스는 지금처럼 데모 모드에서 시작한다. 설치 첫 상태는 M9-09가 본다.
+  await currentSW(ctx).evaluate(() => chrome.storage.local.clear().then(() => chrome.storage.local.set({ 'zst:settings': { mode: 'demo' } })));
   const p = await ctx.newPage();
   await p.goto('https://frame.pingpong.ai/v2/warm.html');
   await p.evaluate(() => localStorage.clear());

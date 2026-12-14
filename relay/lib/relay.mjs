@@ -4,7 +4,9 @@
 //
 // 환경 변수
 //   GEMINI_API_KEY   (필수) 제작자의 Gemini 키
-//   RELAY_CODE       (필수) 접속 코드. 지원서 등에만 적어 두고 레포에는 넣지 않는다. 없으면 서버가 아무 요청도 받지 않는다.
+//   REQUIRE_CODE     (선택) 'true'면 접속 코드를 검사한다. 기본은 검사하지 않는다(D111: 면접관이 설정 없이 바로 쓰게).
+//                    남용되면 이 값을 true로 바꿔 다시 배포하면 코드 없는 요청을 바로 막는다.
+//   RELAY_CODE       (REQUIRE_CODE가 true일 때 필수) 접속 코드.
 //   DAILY_LIMIT      (선택) 하루 최대 요청 수, 기본 500. 한국 시간 자정에 다시 센다.
 //   ALLOWED_MODELS   (선택) 쓸 수 있는 모델, 쉼표로 구분. 기본 gemini-flash-latest,gemini-flash-lite-latest
 //   UPSTASH_REDIS_REST_URL / UPSTASH_REDIS_REST_TOKEN (선택) 하루 한도를 서버 인스턴스 사이에서 정확히 세는 저장소.
@@ -80,8 +82,9 @@ export async function handle(request, env = {}, { fetchImpl = fetch, now = Date.
   const route = path.endsWith('/status') ? 'status' : path.endsWith('/generate') ? 'generate' : null;
   if (!route) return fail(404, 'NOT_FOUND', '없는 주소예요.');
 
-  if (!env.GEMINI_API_KEY || !env.RELAY_CODE) return fail(500, 'NOT_CONFIGURED', '서버 설정이 끝나지 않았어요(GEMINI_API_KEY·RELAY_CODE).');
-  if (!sameCode(request.headers.get('x-relay-code'), env.RELAY_CODE)) return fail(401, 'BAD_CODE', '접속 코드가 올바르지 않아요.');
+  const requireCode = /^(1|true|yes)$/i.test(String(env.REQUIRE_CODE || '').trim());
+  if (!env.GEMINI_API_KEY || (requireCode && !env.RELAY_CODE)) return fail(500, 'NOT_CONFIGURED', '서버 설정이 끝나지 않았어요(GEMINI_API_KEY·RELAY_CODE).');
+  if (requireCode && !sameCode(request.headers.get('x-relay-code'), env.RELAY_CODE)) return fail(401, 'BAD_CODE', '접속 코드가 올바르지 않아요.');
 
   const models = (env.ALLOWED_MODELS || '').split(',').map((m) => m.trim()).filter(Boolean);
   const allowed = models.length ? models : DEFAULT_MODELS;

@@ -16,8 +16,9 @@ ZST.settings = (() => {
   const RELAY_URL = 'https://zeta-extension-relay.vercel.app';
   // apiKey·model은 Claude용(예전 설정과 호환), geminiKey·geminiModel은 Gemini용. 둘을 따로 둬서 방식을 바꿔도 키가 남는다.
   // consentFor: 대화 전송에 동의한 곳('claude' | 'gemini'). 예전 설정(값 없음)은 Claude 동의로 본다.
+  // 설치하자마자 제작자 서버로 실제 대화를 기록한다(D111). 면접관이 아무 설정 없이 바로 쓰게 한다.
   const DEFAULTS = Object.freeze({
-    mode: 'demo', apiKey: '', model: MODELS[0].id, geminiKey: '', geminiModel: GEMINI_MODELS[0].id,
+    mode: 'relay', apiKey: '', model: MODELS[0].id, geminiKey: '', geminiModel: GEMINI_MODELS[0].id,
     relayUrl: RELAY_URL, relayCode: '', relayModel: GEMINI_MODELS[0].id,
     consent: false, consentAt: null, consentFor: null, recallStyle: 'mix',
   });
@@ -32,10 +33,11 @@ ZST.settings = (() => {
     if (s.mode === 'claude') return { provider: 'claude', apiKey: s.apiKey, model: s.model };
     if (s.mode === 'gemini') return { provider: 'gemini', apiKey: s.geminiKey, model: s.geminiModel };
     // 제작자 서버는 Gemini를 대신 부르므로 같은 클라이언트·결과 형식을 쓴다. 동의는 따로 받는다(consentKey).
-    if (s.mode === 'relay') return { provider: 'gemini', consentKey: 'relay', relay: { url: s.relayUrl, code: s.relayCode }, model: s.relayModel };
+    if (s.mode === 'relay') return { provider: 'gemini', consentKey: 'relay', relay: { url: s.relayUrl || RELAY_URL, code: s.relayCode }, model: s.relayModel };
     return null;
   };
-  const consentedTo = (s, provider) => !!s.consent && (s.consentFor || 'claude') === provider;
+  // 제작자 서버는 동의 없이 바로 쓴다(D111). 내 키로 쓰는 Claude·Gemini는 지금처럼 동의를 받는다.
+  const consentedTo = (s, provider) => provider === 'relay' || (!!s.consent && (s.consentFor || 'claude') === provider);
 
   async function get() {
     const v = await chrome.storage.local.get(KEY);
