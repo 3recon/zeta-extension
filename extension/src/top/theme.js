@@ -117,20 +117,12 @@ ZST.theme = (() => {
     .body::-webkit-scrollbar { width: 6px; }
     .body::-webkit-scrollbar-thumb { background: ${t.elevated}; border-radius: 3px; }
 
-    /* 감정·상태 칩 */
-    .emo-chip {
-      height: 20px; padding: 0 8px; border-radius: ${t.radiusPill};
-      display: inline-flex; align-items: center; gap: 4px; flex: none;
-      font-size: 11px; font-weight: 600; color: var(--emo);
-      background: color-mix(in srgb, var(--emo) 14%, transparent);
-    }
-    .emo-chip::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: var(--emo); }
+    /* 상태 칩 */
     .st {
       height: 20px; padding: 0 8px; border-radius: ${t.radiusPill}; flex: none;
       display: inline-flex; align-items: center; font-size: 11px; font-weight: 600;
       background: ${t.elevated}; color: ${t.text2};
     }
-    .st-open { background: rgba(245, 154, 76, .14); color: #f8b77a; }
     .st-quest { background: ${t.accentSoft}; color: ${t.accentText}; }
     .st-resolved { background: rgba(52, 211, 153, .12); color: ${t.success}; }
     .evchip {
@@ -144,13 +136,6 @@ ZST.theme = (() => {
     .evchip:focus-visible { outline: 2px solid ${t.accent}; }
 
     /* 사건 노선도 (FR-22) */
-    .filter { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 12px; font-size: 12px; color: ${t.text3}; }
-    .toggle {
-      all: unset; cursor: pointer; flex: none; height: 24px; padding: 0 10px; border-radius: ${t.radiusPill};
-      font: 500 12px/24px ${t.font}; background: ${t.elevated}; color: ${t.text2};
-    }
-    .toggle.on { background: ${t.accentSoft}; color: ${t.accentText}; }
-    .toggle:focus-visible { outline: 2px solid ${t.accent}; }
     .line { position: relative; list-style: none; margin: 0; padding: 0 0 0 22px; }
     .line::before { content: ""; position: absolute; left: 7px; top: 8px; bottom: 8px; width: 2px; background: ${t.elevated}; border-radius: 1px; }
     .stop { position: relative; padding-bottom: 16px; }
@@ -172,6 +157,7 @@ ZST.theme = (() => {
     .ev-name { font-size: 11px; font-weight: 600; color: ${t.text3}; }
     .ev-text { font-size: 13px; color: ${t.text}; word-break: keep-all; margin-top: 2px; }
     .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+    .meta:empty { display: none; }
     .empty-note { font-size: 12px; color: ${t.muted}; padding: 10px 2px; word-break: keep-all; }
 
     /* 새로 기록된 사건 (FR-03) */
@@ -418,8 +404,6 @@ ZST.theme = (() => {
       [data-role="status"] { padding: 0 8px; }
       .body { padding: 12px 10px 16px; }
       .lead { padding: 10px 10px 0; }
-      .filter > span { display: none; }
-      .filter { justify-content: flex-end; }
     }
   `;
 

@@ -70,7 +70,7 @@
     try {
       result = await chrome.runtime.sendMessage({
         type: MSG.EXTRACT_RUN,
-        payload: { text: ai.text, segments: ai.segments || [], userText: r.userText, memory: r.memory, place: r.place, quests: r.quests },
+        payload: { text: ai.text, segments: ai.segments || [], userText: r.userText, memory: r.memory, place: r.place, quests: r.quests, questWait: r.questWait },
       });
     } catch (e) {
       result = { ok: false, code: 'extension', error: '확장이 다시 로드됐어요. 페이지를 새로고침해 주세요.' };

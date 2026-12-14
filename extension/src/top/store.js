@@ -264,6 +264,7 @@ ZST.store = (() => {
       memory: memoryOf(room),
       place: placeOf(room),
       quests: questsOf(room),
+      questWait: ZST.quests.offerWait(room),
       view: view(room),
     };
   }

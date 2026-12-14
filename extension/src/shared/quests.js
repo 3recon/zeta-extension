@@ -8,6 +8,7 @@
 // LLM 모드: 추출과 같은 호출에서 발행(quest_offers)과 판정(quest_progress)을 받는다(llm.js).
 ZST.quests = (() => {
   const MAX_OPEN = 3; // 동시에 열린(제안 + 진행) 퀘스트
+  const OFFER_GAP = 5; // 진행 중인 퀘스트 1개마다, 마지막 발행 뒤 쉬는 턴 (D95)
   const MAX_STARRED = 2;
   const MAX_CONDS = 4;
   const MIN_MATERIALS = 2;
@@ -86,10 +87,20 @@ ZST.quests = (() => {
   // 같은 재료(또는 같은 제목)로 이미 제안한 적이 있는가
   const used = (room, key, title) => room.quests.some((q) => q.key === key || ZST.memKey(q.title) === ZST.memKey(title));
 
-  // 발행 1개를 받아들인다. 재료 규칙에 맞지 않거나, 열린 퀘스트가 3개면 버린다.
+  // 진행 중인 퀘스트가 있으면 마지막 발행 뒤 (진행 중 개수 × OFFER_GAP)턴은 새 퀘스트를 받지 않는다(D95).
+  // 남은 턴 수를 돌려준다(0이면 발행 가능). 진행 중이 없으면 늘 0.
+  function offerWait(room) {
+    const active = room.quests.filter((q) => q.status === 'active').length;
+    if (!active) return 0;
+    const last = Math.max(0, ...room.quests.map((q) => q.offeredTurn || 0));
+    return Math.max(0, last + active * OFFER_GAP - room.turns);
+  }
+
+  // 발행 1개를 받아들인다. 재료 규칙에 맞지 않거나, 열린 퀘스트가 3개이거나, 쉬는 턴이면 버린다(데모는 쉬지 않음).
   function offer(room, v, source) {
     if (!v || !v.title || !Array.isArray(v.conds) || v.conds.length < 1) return null;
     if (room.quests.filter(isOpen).length >= MAX_OPEN) return null;
+    if (source !== 'demo' && offerWait(room) > 0) return null;
     const materials = [];
     (v.materials || v.needs || []).forEach((name) => {
       const n = findByName(room, name);
@@ -289,7 +300,7 @@ ZST.quests = (() => {
   }
 
   return {
-    DEMO, MAX_OPEN, MAX_STARRED, MIN_MATERIALS, isOpen, linked, offer, demoOffer, judge, accept, later, decline, abandon, star, toggle, markStart, reopen,
+    DEMO, MAX_OPEN, OFFER_GAP, MAX_STARRED, offerWait, MIN_MATERIALS, isOpen, linked, offer, demoOffer, judge, accept, later, decline, abandon, star, toggle, markStart, reopen,
     startText, situationText, clearCard, condMet,
   };
 })();

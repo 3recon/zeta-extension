@@ -28,7 +28,7 @@ ZST.panel = (() => {
     pin: svg('<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', 12),
   };
   let host, root, left, right, timer;
-  const state = { onlyOpen: false, view: null, demo: false, draft: null, toNow: true, recallStyle: 'mix', openQuests: new Set(), seenQuests: new Set(), roomMenu: false, recap: null }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
+  const state = { view: null, demo: false, draft: null, toNow: true, recallStyle: 'mix', openQuests: new Set(), seenQuests: new Set(), roomMenu: false, recap: null }; // toNow: 다음 그리기에서 노선도 맨 아래(지금 위치)로
   const handlers = {};
 
   // ── DOM 도구 ──────────────────────────────────────────
@@ -48,7 +48,6 @@ ZST.panel = (() => {
   };
   const $ = (sel) => root.querySelector(sel);
   const emoColor = (k) => (ZST.EMO.info[k] || ZST.EMO.info.anticipation).color;
-  const emoChip = (e) => h('span', { class: 'emo-chip', vars: { '--emo': emoColor(e.emotion) } }, ZST.EMO.info[e.emotion].ko);
   const stripQuotes = (s) => ZST.norm(s).replace(/^["'“‘(]+|["'”’)]+$/g, '');
   const emptyBox = (icon, title, desc, ...extra) => h('div', { class: 'empty' },
     h('div', { class: 'empty-icon', html: icon }), h('div', { class: 'empty-title' }, title), h('div', { class: 'empty-desc' }, desc), ...extra);
@@ -224,7 +223,7 @@ ZST.panel = (() => {
   const setDemo = (on) => { state.demo = !!on; if (root) renderLeft(); };
 
   // ── 왼쪽: 스토리 타임라인 = 사건 노선도 (FR-22) ────────
-  // 방금 이 답변에서 기록된 사건(FR-03)은 '새로 기록됨'으로 강조한다. 다음 답변이 오면 사라진다.
+  // 방금 이 답변에서 기록된 사건(FR-03)은 'New'로 강조한다. 다음 답변이 오면 사라진다.
   const isFresh = (ev, v) => ev.recordedTurn === v.turn && ['auto', 'promoted', 'manual'].includes(ev.recordedBy);
   function eventsView(v) {
     if (!v.events.length) return eventsEmpty(v);
@@ -237,16 +236,7 @@ ZST.panel = (() => {
       return { ev, place, inherited };
     });
     const curId = v.events[v.events.length - 1].id;
-    const list = state.onlyOpen ? stations.filter((s) => s.ev.state !== 'resolved') : stations;
-
-    const filter = h('div', { class: 'filter' },
-      h('span', null, '장소를 따라 이어진 사건'),
-      h('button', {
-        type: 'button', class: `toggle${state.onlyOpen ? ' on' : ''}`, data: { role: 'open-only' }, 'aria-pressed': String(state.onlyOpen),
-        onclick: () => { state.onlyOpen = !state.onlyOpen; renderLeft(); },
-      }, '진행 중만'));
-
-    const line = h('ol', { class: 'line', data: { role: 'event-line' } }, list.map(({ ev, place, inherited }) => {
+    const line = h('ol', { class: 'line', data: { role: 'event-line' } }, stations.map(({ ev, place, inherited }) => {
       const cur = ev.id === curId;
       const turns = ev.lastTurn && ev.lastTurn !== ev.turn ? `${ev.turn}턴 · ${ev.lastTurn}턴 다시 등장` : `${ev.turn}턴`;
       const fresh = isFresh(ev, v);
@@ -256,16 +246,15 @@ ZST.panel = (() => {
           h('span', { class: `place-name${inherited ? ' inherited' : ''}`, title: inherited ? '앞 장면의 장소를 이어받았어요' : null }, place || '장소 미상'),
           h('span', { class: 'turn' }, turns),
           cur ? h('span', { class: 'here' }, '지금 위치') : null,
-          fresh ? h('span', { class: 'fresh-tag', data: { role: 'fresh' } }, ev.recordedBy === 'manual' ? '직접 기억함' : '새로 기록됨') : null),
+          fresh ? h('span', { class: 'fresh-tag', data: { role: 'fresh' } }, ev.recordedBy === 'manual' ? '직접 기억함' : 'New') : null),
         h('div', { class: 'ev', vars: { '--emo': emoColor(ev.emotion.emotion) }, title: '채팅 입력창으로 끌어다 놓으면 회상 문장이 들어가요', ...draggableCard(ev) },
           h('div', { class: 'ev-head' }, h('div', { class: 'ev-name' }, ev.name), h('span', { class: 'card-acts' }, editBtn(ev), sourceBtn(ev), recallBtn(ev))),
           h('div', { class: 'ev-text' }, ev.summary),
           h('div', { class: 'meta' },
-            emoChip(ev.emotion),
-            h('span', { class: `st st-${ev.state}` }, ZST.EVENT_STATE.ko[ev.state] || ''),
+            ev.state !== 'open' ? h('span', { class: `st st-${ev.state}` }, ZST.EVENT_STATE.ko[ev.state] || '') : null,
             editedTag(ev))));
     }));
-    return [filter, list.length ? line : h('div', { class: 'empty-note' }, '진행 중인 사건이 없어요.')];
+    return line;
   }
 
   function eventsEmpty() {
@@ -305,7 +294,6 @@ ZST.panel = (() => {
     if (!root || !state.view) return;
     const node = state.view.events.find((n) => n.id === id);
     if (!node) return;
-    if (state.onlyOpen && node.state === 'resolved') state.onlyOpen = false;
     state.toNow = false;
     renderLeft();
     const el = $(`[data-role="left-body"] [data-node-id="${CSS.escape(id)}"]`);

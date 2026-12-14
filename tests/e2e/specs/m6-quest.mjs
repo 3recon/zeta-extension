@@ -287,8 +287,9 @@ export default [
       await clickPanel(page, qsel(id, '[data-act="abandon"]'));
       const q = await waitQuest(page, (x) => !x.cards.length, '포기');
       const m = await memoryState(page);
-      assert(m.stations.find((s) => s.name === '외상 부인').state === '진행 중', '재료 사건 상태 복구 안 됨');
-      assert((await readRoom(ctx, ROOMS.A)).quests[0].status === 'abandoned', '저장 이상');
+      const room = await readRoom(ctx, ROOMS.A);
+      assert(room.nodes.find((n) => n.name === '외상 부인').state === 'open' && !m.stations.find((s) => s.name === '외상 부인').state, '재료 사건 상태 복구 안 됨(진행 중, 배지 없음이어야 함)');
+      assert(room.quests[0].status === 'abandoned', '저장 이상');
       return { left: q.cards.length };
     },
   },
@@ -477,7 +478,7 @@ export default [
       assert(room.nodes.find((x) => x.name === '수상한 소문').recordedBy === 'promoted', '기록 방식 이상');
       const sys = apiMock.calls.filter((c) => c.path === '/v1/messages' && c.method === 'POST')[0].body.system;
       assert(/\[대기\] 사건과 이번 답변에서 고른 사건을 모두 쓸 수 있다/.test(sys) && /아끼지 말고/.test(sys) && !/대부분의 답변에서는 빈 배열/.test(sys), '발행 지시문이 완화되지 않음');
-      assert(/진행 중인 퀘스트가 있어도 그 퀘스트와 다른 이야기 줄기가 보이면 낸다/.test(sys) && !/연결이 뚜렷할 때만/.test(sys), '진행 중일 때 발행을 막는 지시가 남음');
+      assert(/진행 중인 퀘스트가 있으면 아껴서 낸다/.test(sys) && /# 새 퀘스트/.test(sys), '진행 중일 때 아껴 내는 지시(D95)가 없음');
       assert(/새 이야기를 여는/.test(sys) && /새 요소를 하나 이상 넣는다/.test(sys) && /첫 조건은 지금 장면을 벗어나는 행동/.test(sys) && /지금 장면 안에서 닫히는 목표/.test(sys), '새 이야기를 여는 발행 지시(D94)가 없음');
       return m.stations.map((x) => `${x.turn} ${x.name}`).join(' + ');
     },
@@ -500,6 +501,44 @@ export default [
       assert(ms >= 900, `클리어 카드가 너무 빨리 뜸(${ms}ms)`);
       assert(!cardOf(after, id).id, '클리어 카드가 뜬 뒤에도 진행 카드가 남음', after.cards);
       return `체크 뒤 ${ms}ms에 클리어 카드`;
+    },
+  },
+  {
+    id: 'M6-16', ref: 'FR-25·D95', name: '진행 중인 퀘스트가 있으면 마지막 발행 뒤 5턴(진행 중 1개당)은 새 퀘스트를 받지 않고, 지시문에도 쉬라고 알린다',
+    async run({ page, ctx }) {
+      await setSettings(ctx, CLAUDE);
+      const ev = (name) => ({ name, aliases: [], summary: name, place: '주막', people: [], state: 'open', links: [], quote: '장부 귀퉁이에 김 진사의 수결이 보인다.', speaker: '주모', emotion: 'fear', intensity: 2, reinject: name, importance: 3 });
+      const base = { emotions: [{ speaker: '서술', emotion: 'fear', intensity: 2 }], nodes: [], quest_progress: [], quest_offers: [] };
+      const offerOf = (title, materials) => ({ title, desc: '이어져요.', conds: ['길을 떠난다', '사람을 만난다'], materials, start: '길을 떠난다' });
+      let n = 0;
+      apiMock.handler = () => {
+        n++;
+        if (n === 1) return claudeReply({ ...base, nodes: [ev('사건 하나')] });
+        if (n === 2) return claudeReply({ ...base, nodes: [ev('사건 둘')], quest_offers: [offerOf('첫 퀘스트', ['사건 하나', '사건 둘'])] });
+        // 3턴부터 매번 새 사건 + 새 발행을 낸다(재료: 1턴 사건 + 이번 사건)
+        return claudeReply({ ...base, nodes: [ev(`사건 ${n}`)], quest_offers: [offerOf(`퀘스트 ${n}`, ['사건 하나', `사건 ${n}`])] });
+      };
+      await open(page);
+      await say(page, ctx, '!첫째 장면이다.');
+      await say(page, ctx, '!둘째 장면이다.');
+      let q = await waitQuest(page, (x) => x.cards.length === 1, '첫 발행');
+      const id = q.cards[0].id;
+      await clickPanel(page, qsel(id, '[data-act="accept"]'));
+      await waitQuest(page, (x) => cardOf(x, id).status === 'active', '수락');
+      const offeredTitles = async () => (await readRoom(ctx, ROOMS.A)).quests.map((x) => x.title);
+      for (const t of [3, 4, 5, 6]) {
+        await say(page, ctx, `!${t}번째 장면이다.`);
+        const titles = await offeredTitles();
+        assert(titles.length === 1, `${t}턴에 쉬는 중인데 새 퀘스트가 발행됨`, titles);
+      }
+      const posts = () => apiMock.calls.filter((c) => c.path === '/v1/messages' && c.method === 'POST');
+      const u3 = JSON.stringify(posts()[2].body.messages);
+      assert(/# 새 퀘스트/.test(u3) && /4턴 뒤부터/.test(u3), '3턴 요청에 쉬는 안내가 없음', u3.slice(-300));
+      await say(page, ctx, '!일곱째 장면이다.');
+      const titles = await offeredTitles();
+      assert(titles.length === 2 && titles[1] === '퀘스트 7', '쉬는 턴이 지난 뒤 발행되지 않음', titles);
+      assert(!/# 새 퀘스트/.test(JSON.stringify(posts()[6].body.messages)), '쉬는 턴이 지났는데 안내가 남음');
+      return `발행 턴: ${(await readRoom(ctx, ROOMS.A)).quests.map((x) => x.offeredTurn).join(', ')}`;
     },
   },
 ];

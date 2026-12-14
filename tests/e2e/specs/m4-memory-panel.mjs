@@ -56,8 +56,8 @@ export default [
       await say(page, ctx, '장부를 집어 든다');
       let m = await waitMemory(page, (x) => x.stations.length === 1, '첫 역');
       const st = m.stations[0];
-      assert(st.place === '주막' && st.name === '장부 감추기' && st.cur && st.here === '지금 위치' && st.state === '진행 중' && st.fresh === '새로 기록됨', '첫 역 표시 이상', st);
-      assert(st.emo === '두려움' && st.border === 'rgb(63, 191, 143)', '역 카드 감정 색 이상', st);
+      assert(st.place === '주막' && st.name === '장부 감추기' && st.cur && st.here === '지금 위치' && !st.state && st.fresh === 'New', '첫 역 표시 이상(진행 중 배지는 없어야 함)', st);
+      assert(!st.emo && st.border === 'rgb(63, 191, 143)', '역 카드 감정 색 이상(감정 태그는 없어야 함)', st);
       assert(m.turn === '1턴' && m.eventsN === '1', '머리 턴·개수 이상', m);
       await shot(page, 'm4-01-recorded');
       await say(page, ctx, QUIET(1));
@@ -81,7 +81,7 @@ export default [
       const raid = nodeOf(r, '습격');
       assert(raid.status === 'confirmed' && raid.recordedBy === 'promoted' && raid.appearances.length === 2, '다시 나온 대기 사건이 기록되지 않음', raid);
       m = await waitMemory(page, (x) => x.stations.length === 1, '다시 등장으로 기록된 역');
-      assert(m.stations[0].name === '습격' && m.stations[0].fresh === '새로 기록됨' && m.stations[0].turn === '1턴 · 3턴 다시 등장', '다시 등장으로 기록된 역 표시 이상', m.stations[0]);
+      assert(m.stations[0].name === '습격' && m.stations[0].fresh === 'New' && m.stations[0].turn === '1턴 · 3턴 다시 등장', '다시 등장으로 기록된 역 표시 이상', m.stations[0]);
       for (let i = 2; i <= 8; i++) r = await say(page, ctx, QUIET(i));
       assert(nodeOf(r, '도난').status === 'suggested', '10턴 전에 버림', nodeOf(r, '도난'));
       r = await say(page, ctx, QUIET(9));
@@ -122,7 +122,7 @@ export default [
     },
   },
   {
-    id: 'M4-06', ref: 'FR-22·D53·D90', name: '타임라인: 시연용 이야기를 불러오면 장소를 따라 역 7개가 이어지고, 장소 이어받기·지금 위치·진행 중만이 동작한다',
+    id: 'M4-06', ref: 'FR-22·D53·D90', name: '타임라인: 시연용 이야기를 불러오면 장소를 따라 역 7개가 이어지고, 장소 이어받기·지금 위치가 동작하고, 거르기 줄·진행 중 배지는 없다',
     async run({ page, ctx }) {
       await open(page);
       const m = await seed(page);
@@ -133,10 +133,8 @@ export default [
       assert(m.stations[1].state === '해결됨' && !m.stations.some((s) => s.fresh), '상태·새로 기록됨 표시 이상(불러온 사건에는 붙지 않음)', m.stations.slice(0, 2));
       assert(m.turn === '41턴' && m.eventsN === '7', '머리 표시 이상', m);
       await shot(page, 'm4-06-line');
-      await clickPanel(page, '[data-role="open-only"]');
-      const f = await waitMemory(page, (x) => x.openOnly === 'true', '진행 중만 켜짐');
-      assert(f.stations.length === 6 && !f.stations.some((s) => s.state === '해결됨'), '진행 중만 거르기 이상', f.stations.map((s) => s.state));
-      await clickPanel(page, '[data-role="open-only"]');
+      assert(m.openOnly === null && !(await page.evaluate(() => document.getElementById('zst-root').shadowRoot.querySelector('.filter'))), '거르기 줄(장소를 따라 이어진 사건·진행 중만)이 남음');
+      assert(m.stations.every((s) => s.state !== '진행 중' && !s.emo), '진행 중 배지나 감정 태그가 남음', m.stations.map((s) => [s.state, s.emo]));
       const room = await readRoom(ctx, ROOMS.A);
       assert(room.turns === 41 && room.nodes.every((n) => n.status === 'confirmed' && n.kind === 'event' && n.recordedBy === 'seed'), '불러온 사건 저장 이상', { turns: room.turns });
       return places.join(' → ');
@@ -310,7 +308,7 @@ export default [
       assert(conf && conf.status === 'confirmed' && conf.recordedBy === 'auto' && conf.turn === 42, '자백 사건이 자동 기록되지 않음', conf);
       const m = await waitMemory(page, (x) => x.stations.length === 8, '자백 역 추가');
       const last = m.stations[7];
-      assert(last.name === '김 진사의 자백' && last.place === '관아' && last.cur && last.turn === '42턴' && last.fresh === '새로 기록됨' && !m.stations[6].cur, '새 역이 지금 위치가 아님', m.stations.slice(-2));
+      assert(last.name === '김 진사의 자백' && last.place === '관아' && last.cur && last.turn === '42턴' && last.fresh === 'New' && !m.stations[6].cur, '새 역이 지금 위치가 아님', m.stations.slice(-2));
       const s = await suggestState(page);
       assert(/새로 기록 1개/.test(s.extract), '상태 줄 이상', s.extract);
       await shot(page, 'm4-11-demo-flow');
