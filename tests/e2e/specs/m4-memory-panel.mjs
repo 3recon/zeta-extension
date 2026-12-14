@@ -57,7 +57,7 @@ export default [
       let m = await waitMemory(page, (x) => x.stations.length === 1, '첫 역');
       const st = m.stations[0];
       assert(st.place === '주막' && st.name === '장부 감추기' && st.cur && st.here === '지금 위치' && !st.state && st.fresh === 'New', '첫 역 표시 이상(진행 중 배지는 없어야 함)', st);
-      assert(!st.emo && st.border === 'rgb(63, 191, 143)', '역 카드 감정 색 이상(감정 태그는 없어야 함)', st);
+      assert(!st.emo && st.borderW === '1px' && st.border !== 'rgb(63, 191, 143)', '역 카드에 감정 태그나 왼쪽 감정 색 띠가 남음(D96, D99)', st);
       assert(m.turn === '1턴' && m.eventsN === '1', '머리 턴·개수 이상', m);
       await shot(page, 'm4-01-recorded');
       await say(page, ctx, QUIET(1));
@@ -141,7 +141,7 @@ export default [
       await clickPanel(page, `.stop[data-node-id="${m.stations[0].id}"] .ev`);
       await waitMemory(page, (x) => !x.stations[0].open, '다시 누르면 접힘');
       assert(m.openOnly === null && !(await page.evaluate(() => document.getElementById('zst-root').shadowRoot.querySelector('.filter'))), '거르기 줄(장소를 따라 이어진 사건·진행 중만)이 남음');
-      assert(m.stations.every((s) => s.state !== '진행 중' && !s.emo), '진행 중 배지나 감정 태그가 남음', m.stations.map((s) => [s.state, s.emo]));
+      assert(m.stations.every((s) => s.state !== '진행 중' && !s.emo && !s.dots && !s.badges && s.borderW === '1px'), '상태 배지·감정 태그·상태 점·왼쪽 색 띠가 남음(D99, D100)', m.stations.map((s) => [s.state, s.emo]));
       const room = await readRoom(ctx, ROOMS.A);
       assert(room.turns === 41 && room.nodes.every((n) => n.status === 'confirmed' && n.kind === 'event' && n.recordedBy === 'seed'), '불러온 사건 저장 이상', { turns: room.turns });
       return places.join(' → ');
@@ -344,6 +344,50 @@ export default [
       assert(!/후보|물품|도감|밑줄|이야기 잇기/.test(v.text), '옛 개념 문구가 남음', v.text.match(/.{0,10}(후보|물품|도감|밑줄|이야기 잇기).{0,10}/));
       await shot(page, 'm4-12-panels');
       return '토큰·표현 확인';
+    },
+  },
+  {
+    id: 'M4-13', ref: '디자인·D100', name: '패널 머리가 제타 제목 줄과 같은 높이에 맞고, 펼친 카드의 긴 제목은 잘리지 않으며, 아래 상태 줄은 실패할 때만 보인다',
+    async run({ page }) {
+      await open(page);
+      const box = () => page.evaluate(() => {
+        const r = document.getElementById('zst-root').shadowRoot;
+        const p = r.querySelector('[data-side="left"]').getBoundingClientRect();
+        const h = r.querySelector('[data-side="left"] .head').getBoundingClientRect();
+        const q = r.querySelector('[data-side="right"] .head').getBoundingClientRect();
+        return { top: Math.round(p.top), headBottom: Math.round(h.bottom), rightHeadBottom: Math.round(q.bottom), mark: document.documentElement.dataset.zstHeader || '' };
+      });
+      const before = await box();
+      assert(before.top === 12 && before.mark === '', '제목 줄이 없을 때 기본 위치 이상', before);
+      // 실제 제타처럼 채팅 위에 제목 줄(높이 50)을 띄운다
+      await page.evaluate(() => {
+        const hd = document.createElement('header');
+        hd.style.cssText = 'position:fixed;top:0;left:50%;transform:translateX(-50%);width:520px;height:50px;background:#111;z-index:5';
+        hd.innerHTML = '<button>뒤로</button><span>언리밋 경찰 RPG</span>';
+        document.body.appendChild(hd);
+      });
+      const after = (await waitFor(async () => { const b = await box(); return { ok: b.mark === '0,50', value: b }; }, { label: '제목 줄에 맞춤' })).value;
+      assert(after.top === 0 && after.headBottom === 50 && after.rightHeadBottom === 50, '패널 머리가 제목 줄(0~50px)에 맞지 않음', after);
+
+      // 긴 제목: 펼친 카드(지금 위치)는 줄바꿈해 다 보인다
+      const long = '강남 신사동 현장 출동과 세 구의 시신 발견';
+      await sendViaUI(page, `!${long}|주모: "이, 이건 아무것도 아니에요" 하며 장부를 치마폭에 감춘다.`);
+      await waitMemory(page, (x) => x.stations.length >= 1, '기록');
+      const cut = await page.evaluate(() => {
+        const el = document.getElementById('zst-root').shadowRoot.querySelector('.stop.open .ev-name');
+        el.textContent = '강남 신사동 현장 출동과 교차로 한복판의 세 구의 시신 발견'; // 실제로 잘렸던 길이의 제목
+        const cs = getComputedStyle(el);
+        return { ellipsis: cs.textOverflow === 'ellipsis' && cs.whiteSpace === 'nowrap', overflow: el.scrollWidth > el.clientWidth + 1 };
+      });
+      assert(!cut.ellipsis && !cut.overflow, '펼친 카드 제목이 잘림', cut);
+      const foot = await page.evaluate(() => {
+        const r = document.getElementById('zst-root').shadowRoot;
+        const ex = r.querySelector('[data-role="extract"]');
+        return { extractShown: getComputedStyle(ex).display !== 'none', state: ex.dataset.state, roomShown: !r.querySelector('[data-role="room"]').hidden };
+      });
+      assert(!foot.extractShown && foot.state === 'done' && !foot.roomShown, '평소에도 아래 상태 줄이 보임', foot);
+      await shot(page, 'm4-13-header');
+      return `패널 위 ${after.top}px · 머리 아래 ${after.headBottom}px`;
     },
   },
 ];

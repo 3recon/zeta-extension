@@ -51,7 +51,7 @@ const questState = (page) => page.evaluate(() => {
   const clear = r.querySelector('[data-role="clear"]');
   return {
     title: r.querySelector('[data-side="right"] .title').textContent,
-    count: r.querySelector('[data-role="count"]').textContent,
+    count: r.querySelector('[data-role="count"]')?.textContent ?? null,
     pinned: [...r.querySelectorAll('[data-role="quests-pinned"] .quest')].map(card),
     cards: [...r.querySelectorAll('[data-role="quests"] .quest')].map(card),
     later: [...r.querySelectorAll('.later')].map((li) => li.querySelector('.later-title').textContent),
@@ -101,7 +101,7 @@ export default [
       assert(c.status === 'offered' && c.title === LEDGER && c.k.includes('이어지는 사건에서 생긴 퀘스트'), '발행 카드 이상', c);
       assert(c.chips.join() === '장부 감추기 · 1턴,외상 부인 · 9턴', '이어진 사건 칩 이상', c.chips);
       assert(c.buttons.join() === '나중에,수락', '버튼 이상', c.buttons);
-      assert(q.secs.includes('새 퀘스트') && q.count === '1', '구역 제목·개수 이상', q);
+      assert(q.secs.includes('새 퀘스트') && q.count === null, '구역 제목 이상 또는 머리 숫자가 남음(D100)', q);
       await clickPanel(page, qsel(c.id, '.from button:last-child'));
       const m = await waitFor(async () => { const v = await memoryState(page); return { ok: v.stations.some((x) => x.flash), value: v }; }, { label: '칩 → 타임라인 역 강조' });
       assert(m.value.stations.find((x) => x.flash).name === '외상 부인', '이어진 사건 칩으로 그 역에 가지 않음', m.value.stations.filter((x) => x.flash));

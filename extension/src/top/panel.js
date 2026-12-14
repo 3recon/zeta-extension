@@ -110,14 +110,13 @@ ZST.panel = (() => {
         <section class="room-settings" data-role="room-settings" hidden aria-label="이 채팅방 설정"></section>
         <footer class="foot">
           <div class="extract" data-role="extract"></div>
-          <div class="foot-row"><span class="foot-text" data-role="room"></span><button type="button" class="link" data-act="room-settings" title="이 채팅방에서 켜고 끌 기능" aria-expanded="false">이 방 설정</button></div>
+          <div class="foot-row"><span class="foot-text" data-role="room" hidden></span><button type="button" class="link" data-act="room-settings" title="이 채팅방에서 켜고 끌 기능" aria-expanded="false">이 방 설정</button></div>
         </footer>
         <div class="toast" data-role="toast" role="status" aria-live="polite"></div>
       </aside>
       <aside class="panel" data-side="right" hidden aria-label="퀘스트">
         <header class="head">
           <span class="title">퀘스트</span>
-          <span class="chip count" data-role="count">0</span>
         </header>
         <div class="body">
           <section class="qpin" data-role="quests-pinned" hidden></section>
@@ -149,6 +148,19 @@ ZST.panel = (() => {
     renderLeft();
   };
 
+  // 제타 제목 줄의 위치(없으면 null). 패널 위쪽 끝과 머리 높이를 이 줄에 맞춘다(D100).
+  const headerRect = (r) => {
+    const H = ZST.SEL.top.header;
+    let el = document.elementFromPoint(r.left + r.width / 2, H.probeY);
+    while (el && el !== document.body && el !== document.documentElement) {
+      if (el === host || el.tagName === 'IFRAME') return null;
+      const b = el.getBoundingClientRect();
+      if (b.top <= H.maxTop && b.height >= H.minH && b.height <= H.maxH && b.width >= r.width * 0.8) return b;
+      el = el.parentElement;
+    }
+    return null;
+  };
+
   // 채팅 iframe 기준으로 좌우 빈 공간에 맞춘다
   const layout = () => {
     if (!host) return;
@@ -169,6 +181,17 @@ ZST.panel = (() => {
     left.style.width = right.style.width = `${w}px`;
     left.style.left = `${r.left - GAP - w}px`;
     right.style.left = `${r.right + GAP}px`;
+    const hb = headerRect(r);
+    [left, right].forEach((p) => {
+      if (hb) {
+        p.style.setProperty('--top', `${Math.max(0, Math.round(hb.top))}px`);
+        p.style.setProperty('--head-h', `${Math.round(hb.height) - 1}px`); // 패널 테두리 1px만큼 뺀다
+      } else {
+        p.style.removeProperty('--top');
+        p.style.removeProperty('--head-h');
+      }
+    });
+    document.documentElement.dataset.zstHeader = hb ? `${Math.round(hb.top)},${Math.round(hb.height)}` : ''; // 자동화 검증용
   };
 
   const mount = () => {
@@ -251,18 +274,19 @@ ZST.panel = (() => {
         if (state.openEvents.has(ev.id)) state.openEvents.delete(ev.id); else state.openEvents.add(ev.id);
         renderLeft();
       };
-      return h('li', { class: `stop${cur ? ' cur' : ''}${ev.state === 'resolved' ? ' done' : ''}${fresh ? ' fresh' : ''}${open ? ' open' : ''}${inherited ? ' inherited' : ''}`, data: { nodeId: ev.id, kind: 'event' } },
-        h('div', { class: 'ev', vars: { '--emo': emoColor(ev.emotion.emotion) }, title: open ? '채팅 입력창으로 끌어다 놓으면 회상 문장이 들어가요' : '눌러서 펼치기', 'aria-expanded': String(open), onclick: toggle, ...draggableCard(ev) },
+      return h('li', { class: `stop${cur ? ' cur' : ''}${ev.state === 'resolved' ? ' done' : ''}${fresh ? ' fresh' : ''}${open ? ' open' : ''}${inherited ? ' inherited' : ''}`, data: { nodeId: ev.id, kind: 'event', state: ev.state } },
+        h('div', { class: 'ev', title: open ? '채팅 입력창으로 끌어다 놓으면 회상 문장이 들어가요' : '눌러서 펼치기', 'aria-expanded': String(open), onclick: toggle, ...draggableCard(ev) },
           h('div', { class: 'ev-head' },
             h('div', { class: 'ev-name' }, ev.name),
             fresh ? h('span', { class: 'fresh-tag', data: { role: 'fresh' } }, ev.recordedBy === 'manual' ? '직접 기억함' : 'New') : null,
-            ev.state !== 'open' && !open ? h('i', { class: `st-dot st-${ev.state}`, title: ZST.EVENT_STATE.ko[ev.state] || '' }) : null,
             h('span', { class: 'turn' }, turns),
-            h('span', { class: 'card-acts' }, editBtn(ev), sourceBtn(ev), recallBtn(ev))),
+          ),
           h('div', { class: 'ev-text' }, ev.summary),
-          h('div', { class: 'meta' },
-            ev.state !== 'open' ? h('span', { class: `st st-${ev.state}` }, ZST.EVENT_STATE.ko[ev.state] || '') : null,
-            editedTag(ev))));
+          // 펼친 카드: 제목이 잘리지 않게 턴·버튼은 아래 줄에 둔다(D100)
+          h('div', { class: 'ev-foot' },
+            h('span', { class: 'foot-turn' }, turns),
+            editedTag(ev),
+            h('span', { class: 'card-acts' }, editBtn(ev), sourceBtn(ev), recallBtn(ev)))));
     };
     return h('ol', { class: 'line', data: { role: 'event-line' } }, groups.map((g) => {
       const cur = g.items.some((x) => x.ev.id === curId);
@@ -560,7 +584,6 @@ ZST.panel = (() => {
     box.hidden = !parts.length;
     const off = !!(state.view && state.view.settings && !state.view.settings.enabled);
     $('[data-role="quest-empty"]').hidden = !!(parts.length || pinned.length);
-    $('[data-role="count"]').textContent = String(Q.pinned.length + Q.active.length + Q.offers.length);
     $('[data-role="quest-foot"]').textContent = off ? '이 채팅방에서는 꺼져 있어요' : Q.cleared ? `클리어한 퀘스트 ${Q.cleared}개` : '';
     renderEdge();
     const d = document.documentElement.dataset; // 자동화 검증용

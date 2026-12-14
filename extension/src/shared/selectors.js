@@ -9,6 +9,9 @@ ZST.SEL = Object.freeze({
     // /ko/rooms/<uuid>  (비주얼노벨 /ko/vn/rooms/<uuid> 는 범위 밖이라 맞지 않게 한다)
     roomPath: /^\/(?:[a-z]{2}(?:-[A-Za-z]{2,4})?\/)?rooms\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/?$/i,
     chatFrame: 'iframe[src*="frame.pingpong.ai/v2/index.html"]',
+    // 채팅 위 제목 줄(뒤로가기·방 이름·메뉴). 클래스 이름 대신 위치로 찾는다: 채팅 가운데 위쪽 끝을 짚어,
+    // 그 점을 덮는 요소 중 맨 위에 붙어 있고 높이가 이 범위인 것. 패널 머리를 이 줄에 맞춘다(D100).
+    header: Object.freeze({ probeY: 2, maxTop: 4, minH: 36, maxH: 96 }),
   },
   frame: {
     chatPath: '/v2/index.html',

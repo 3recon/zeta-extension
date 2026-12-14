@@ -28,7 +28,7 @@ ZST.theme = (() => {
     :host { all: initial; }
     *, *::before, *::after { box-sizing: border-box; }
     .panel {
-      position: fixed; top: 12px; bottom: 12px; width: 280px;
+      position: fixed; top: var(--top, 12px); bottom: 12px; width: 280px;
       display: flex; flex-direction: column;
       background: ${t.surface}; color: ${t.text};
       border: 1px solid ${t.line}; border-radius: ${t.radiusLg};
@@ -39,7 +39,7 @@ ZST.theme = (() => {
     }
     .panel[hidden] { display: none; }
     .head {
-      flex: none; height: 52px; padding: 0 12px 0 16px;
+      flex: none; height: var(--head-h, 52px); padding: 0 12px 0 16px;
       display: flex; align-items: center; gap: 8px;
       border-bottom: 1px solid ${t.line};
     }
@@ -50,7 +50,6 @@ ZST.theme = (() => {
       background: ${t.elevated}; color: ${t.text2};
       font-size: 12px; font-weight: 500; white-space: nowrap;
     }
-    .chip.count { background: ${t.accentSoft}; color: ${t.accentText}; }
     .dot { width: 6px; height: 6px; border-radius: 50%; background: ${t.text3}; }
     .chip[data-state="connected"] .dot { background: ${t.success}; }
     .chip[data-state="error"] .dot { background: ${t.danger}; }
@@ -73,10 +72,11 @@ ZST.theme = (() => {
       word-break: keep-all;
     }
     .foot-row { display: flex; align-items: center; gap: 8px; }
+    .foot-row .link { margin-left: auto; }
+    .foot-text[hidden] { display: none; }
     .extract { min-width: 0; margin-bottom: 6px; font-size: 11px; color: ${t.text3}; word-break: keep-all; }
-    .extract:empty { display: none; }
+    .extract:not([data-state="error"]) { display: none; } /* 평소에는 숨기고 실패만 알린다(D100) */
     .extract[data-state="error"] { color: ${t.danger}; }
-    .extract[data-state="running"] { color: ${t.text3}; }
     .link {
       all: unset; cursor: pointer; flex: none;
       font: 500 12px/1 ${t.font}; color: ${t.accentText};
@@ -117,14 +117,6 @@ ZST.theme = (() => {
     .body::-webkit-scrollbar { width: 6px; }
     .body::-webkit-scrollbar-thumb { background: ${t.elevated}; border-radius: 3px; }
 
-    /* 상태 칩 */
-    .st {
-      height: 20px; padding: 0 8px; border-radius: ${t.radiusPill}; flex: none;
-      display: inline-flex; align-items: center; font-size: 11px; font-weight: 600;
-      background: ${t.elevated}; color: ${t.text2};
-    }
-    .st-quest { background: ${t.accentSoft}; color: ${t.accentText}; }
-    .st-resolved { background: rgba(52, 211, 153, .12); color: ${t.success}; }
     .evchip {
       all: unset; cursor: pointer; box-sizing: border-box; max-width: 100%;
       height: 20px; padding: 0 8px; border-radius: ${t.radiusSm};
@@ -154,31 +146,30 @@ ZST.theme = (() => {
     .place .here { font-size: 11px; font-weight: 600; color: ${t.accentText}; }
     .ev {
       padding: 9px 10px; border-radius: 10px;
-      background: ${t.bg}; border: 1px solid ${t.line}; border-left: 3px solid var(--emo, ${t.muted});
+      background: ${t.bg}; border: 1px solid ${t.line};
     }
-    .ev-name { font-size: 11px; font-weight: 600; color: ${t.text3}; }
+    .ev-name { font-size: 12px; font-weight: 600; color: ${t.text2}; word-break: keep-all; overflow-wrap: anywhere; }
     .ev-text { font-size: 13px; color: ${t.text}; word-break: keep-all; margin-top: 2px; }
-    .meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
-    .meta:empty { display: none; }
+    .ev-foot { display: flex; align-items: center; gap: 6px; margin-top: 6px; }
+    .ev-foot .foot-turn { font-size: 10px; font-weight: 500; color: ${t.muted}; white-space: nowrap; margin-right: auto; }
     /* 접힌 카드: 제목 한 줄. 누르면 펼친다 (D97) */
     .ev-head .turn { flex: none; margin-left: auto; font-size: 10px; font-weight: 500; color: ${t.muted}; white-space: nowrap; }
     .stop:not(.open) .ev { padding: 6px 10px; cursor: pointer; }
     .stop:not(.open) .ev-name { font-size: 13px; font-weight: 500; color: ${t.text2}; }
     .stop:not(.open) .ev:hover .ev-name { color: ${t.text}; }
-    .stop:not(.open) .ev-text, .stop:not(.open) .meta, .stop:not(.open) .card-acts { display: none; }
-    .st-dot { flex: none; width: 6px; height: 6px; border-radius: 50%; background: ${t.muted}; }
-    .st-dot.st-quest { background: ${t.accent}; }
-    .st-dot.st-resolved { background: ${t.success}; }
+    .stop:not(.open) .ev-text, .stop:not(.open) .ev-foot { display: none; }
+    .stop.open .ev-head .turn { display: none; }
     .stop.done:not(.open) .ev-name { color: ${t.text3}; }
     .empty-note { font-size: 12px; color: ${t.muted}; padding: 10px 2px; word-break: keep-all; }
 
     /* 새로 기록된 사건 (FR-03) */
     .fresh-tag { font-size: 11px; font-weight: 600; color: ${t.text}; background: ${t.primary}; border-radius: ${t.radiusPill}; padding: 1px 8px; }
-    .stop.fresh .ev { border-top-color: rgba(124, 103, 255, .55); border-right-color: rgba(124, 103, 255, .55); border-bottom-color: rgba(124, 103, 255, .55); box-shadow: 0 0 0 1px rgba(124, 103, 255, .25); animation: slide .35s ${t.ease}; }
+    .stop.fresh .ev { border-color: rgba(124, 103, 255, .55); box-shadow: 0 0 0 1px rgba(124, 103, 255, .25); animation: slide .35s ${t.ease}; }
     .grp:has(.stop.fresh) .pin { border-color: ${t.accent}; }
     /* 회상 넣기 (FR-06, FR-15) */
-    .ev-head { display: flex; align-items: center; gap: 6px; justify-content: space-between; min-width: 0; }
-    .ev-head .ev-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ev-head { display: flex; align-items: flex-start; gap: 6px; min-width: 0; }
+    .ev-head .ev-name { min-width: 0; }
+    .ev-head .fresh-tag, .ev-head .turn { margin-top: 1px; }
     .recall-btn {
       all: unset; flex: none; cursor: pointer; height: 22px; padding: 0 8px; border-radius: ${t.radiusPill};
       display: inline-flex; align-items: center; gap: 4px;

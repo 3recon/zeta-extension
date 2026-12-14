@@ -48,7 +48,7 @@ export default [
       assert(s.extract === '데모 모드 · 새로 기록 1개', '추출 상태 표시 이상', s.extract);
       const m = await memoryState(page);
       const st = m.stations.find((x) => x.name === '장부 감추기');
-      assert(st && st.fresh === 'New' && st.border === 'rgb(63, 191, 143)' && m.draftInLeft, '타임라인의 New 강조·감정 색 이상', st);
+      assert(st && st.fresh === 'New' && st.border !== 'rgb(63, 191, 143)' && st.borderW === '1px' && m.draftInLeft, '타임라인의 New 강조 이상(왼쪽 감정 색 띠는 없어야 함, D99)', st);
       await shot(page, 'm3-01-demo');
       return `${room.nodes.map((n) => `${n.name}(중요도 ${n.importance}, ${n.emotion.emotion})`).join(', ')} · ${s.extract}`;
     },
