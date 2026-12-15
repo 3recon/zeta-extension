@@ -171,7 +171,7 @@
       geminiModel: state.models.gemini || ZST.settings.GEMINI_MODELS[0].id,
       relayUrl: state.relayUrl,
       relayCode: state.keys.relay,
-      relayModel: state.models.relay || ZST.settings.GEMINI_MODELS[0].id,
+      relayModel: state.models.relay || ZST.settings.RELAY_MODEL,
       consent,
       consentFor: state.consentFor,
       consentAt: consent ? (sameConsent && prev.consentAt) || new Date().toISOString() : null,

@@ -422,14 +422,14 @@ export default [
       const demoBadge = await page.evaluate(() => document.querySelector('#zst-root').shadowRoot.querySelector('[data-role="demo"]:not([hidden])') != null);
       await say(page, ctx, '처음 써 본다');
       const c = apiMock.calls.find((x) => x.host === 'zeta-extension-relay.vercel.app');
-      assert(c && c.method === 'POST' && c.path === '/api/generate' && !c.headers['x-goog-api-key'] && c.body.model === 'gemini-flash-latest', '설치 직후 제작자 서버로 보내지 않음', c && { path: c.path, model: c.body && c.body.model });
+      assert(c && c.method === 'POST' && c.path === '/api/generate' && !c.headers['x-goog-api-key'] && c.body.model === 'gemini-flash-lite-latest', '설치 직후 제작자 서버로 보내지 않음', c && { path: c.path, model: c.body && c.body.model });
       const e = (await readRoom(ctx, ROOMS.A)).messages.filter((m) => m.role === 'ai').at(-1).extract;
       assert(e.status === 'done' && e.source === 'gemini' && e.model === 'gemini-relay-live-001', '설치 직후 기록 이상', e);
 
       await page.goto(`chrome-extension://${extId}/options/index.html`);
       await page.waitForSelector('.seg-btn[data-mode="relay"][aria-checked="true"]');
-      const ui = await page.evaluate(() => ({ url: document.querySelector('#relayUrl').value, consentHidden: document.querySelector('.consent').hidden }));
-      assert(ui.url === 'https://zeta-extension-relay.vercel.app' && ui.consentHidden, '설정 화면 첫 상태 이상', ui);
+      const ui = await page.evaluate(() => ({ url: document.querySelector('#relayUrl').value, consentHidden: document.querySelector('.consent').hidden, model: document.querySelector('#model').value }));
+      assert(ui.url === 'https://zeta-extension-relay.vercel.app' && ui.consentHidden && ui.model === 'gemini-flash-lite-latest', '설정 화면 첫 상태 이상', ui);
       return `데모 표시 ${demoBadge ? '있음' : '없음'} · ${c.path} · ${e.model}`;
     },
   },
